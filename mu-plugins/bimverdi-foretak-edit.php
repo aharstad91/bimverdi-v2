@@ -83,6 +83,10 @@ add_action('template_redirect', function () {
     $nettside    = esc_url_raw(trim((string) ($_POST['nettside'] ?? '')));
     // Trello #347 pkt 8 — lenke til foretakets egen arrangementsside.
     $arrangement_nettside = esc_url_raw(trim((string) ($_POST['arrangement_nettside'] ?? '')));
+    // Krav 32: foretakets LinkedIn kan nå redigeres på Min side. Feltet røres
+    // bare når det faktisk er sendt med, så eldre skjema ikke tømmer det.
+    $linkedin_sendt = array_key_exists('linkedin_url', $_POST);
+    $linkedin_url   = esc_url_raw(trim((string) wp_unslash($_POST['linkedin_url'] ?? '')));
 
     // --- Validate kort_beskrivelse length (grandfather: allow existing long values, block growth) ---
     $kort_len = mb_strlen($kort_beskrivelse, 'UTF-8');
@@ -169,6 +173,9 @@ add_action('template_redirect', function () {
         update_field('nettside', $nettside, $company_id);
         update_field('hjemmeside', $nettside, $company_id);
         update_field('arrangement_nettside', $arrangement_nettside, $company_id);
+        if ($linkedin_sendt) {
+            update_field('linkedin_url', $linkedin_url, $company_id);
+        }
 
         if ($logo_attachment_id) {
             update_field('logo', $logo_attachment_id, $company_id);
@@ -181,6 +188,9 @@ add_action('template_redirect', function () {
         update_post_meta($company_id, 'nettside', $nettside);
         update_post_meta($company_id, 'hjemmeside', $nettside);
         update_post_meta($company_id, 'arrangement_nettside', $arrangement_nettside);
+        if ($linkedin_sendt) {
+            update_post_meta($company_id, 'linkedin_url', $linkedin_url);
+        }
 
         if ($logo_attachment_id) {
             set_post_thumbnail($company_id, $logo_attachment_id);

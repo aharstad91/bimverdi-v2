@@ -64,6 +64,14 @@ $profile_image_url = '';
 if ($profile_image_id) {
     $profile_image_url = wp_get_attachment_image_url($profile_image_id, 'thumbnail') ?: '';
 }
+
+// Krav 32: gul markering av tomme anbefalte felt (mu-plugins/bimverdi-profilutfylling.php).
+$bv_attr = function ($felt) use ($user_id) {
+    return function_exists('bv_profil_felt_attr') ? bv_profil_felt_attr('bruker', $user_id, $felt) : '';
+};
+$bv_hint = function ($felt) use ($user_id) {
+    return function_exists('bv_profil_felt_hint') ? bv_profil_felt_hint('bruker', $user_id, $felt) : '';
+};
 ?>
 
 <!-- Account Layout with Sidenav -->
@@ -97,6 +105,8 @@ if ($profile_image_id) {
             <p class="text-red-800 text-sm"><?php echo esc_html($error_text); ?></p>
         </div>
         <?php endif; ?>
+
+        <?php if (function_exists('bv_profil_teller')) { echo bv_profil_teller('bruker', $user_id); } ?>
 
         <!-- User Info Badge -->
         <div class="mb-8 p-4 bg-[#F5F5F4] border border-[#E7E5E4] rounded-lg flex items-center gap-4">
@@ -176,7 +186,7 @@ if ($profile_image_id) {
                     </div>
 
                     <!-- Stilling -->
-                    <div>
+                    <div<?php echo $bv_attr('job_title'); ?>>
                         <label for="job_title" class="block text-sm font-semibold text-[#1A1A1A] mb-2">
                             <?php _e('Stilling', 'bimverdi'); ?>
                         </label>
@@ -184,10 +194,11 @@ if ($profile_image_id) {
                                value="<?php echo esc_attr($profile['job_title']); ?>"
                                placeholder="<?php esc_attr_e('F.eks. BIM-koordinator', 'bimverdi'); ?>"
                                class="w-full px-4 py-3 border border-[#E5E0D5] rounded-lg text-[#1A1A1A] placeholder:text-[#A8A29E] focus:outline-none focus:ring-2 focus:ring-[#FF8B5E] focus:border-transparent">
+                        <?php echo $bv_hint('job_title'); ?>
                     </div>
 
                     <!-- LinkedIn URL -->
-                    <div>
+                    <div<?php echo $bv_attr('linkedin_url'); ?>>
                         <label for="linkedin_url" class="block text-sm font-semibold text-[#1A1A1A] mb-2">
                             <?php _e('LinkedIn URL', 'bimverdi'); ?>
                         </label>
@@ -196,10 +207,11 @@ if ($profile_image_id) {
                                placeholder="https://linkedin.com/in/..."
                                autocomplete="url"
                                class="w-full px-4 py-3 border border-[#E5E0D5] rounded-lg text-[#1A1A1A] placeholder:text-[#A8A29E] focus:outline-none focus:ring-2 focus:ring-[#FF8B5E] focus:border-transparent">
+                        <?php echo $bv_hint('linkedin_url'); ?>
                     </div>
 
                     <!-- Biografi -->
-                    <div>
+                    <div<?php echo $bv_attr('description'); ?>>
                         <label for="bio" class="block text-sm font-semibold text-[#1A1A1A] mb-2">
                             <?php _e('Biografi', 'bimverdi'); ?>
                         </label>
@@ -210,6 +222,7 @@ if ($profile_image_id) {
                             <?php _e('Vises under navnet ditt på styre- og faggruppesider. Maks 300 tegn.', 'bimverdi'); ?>
                             <span id="bio-count" class="ml-1"></span>
                         </p>
+                        <?php echo $bv_hint('description'); ?>
                         <script>
                         (function () {
                             var el = document.getElementById('bio'), out = document.getElementById('bio-count');
@@ -225,7 +238,7 @@ if ($profile_image_id) {
             <hr class="border-[#E5E0D5]">
 
             <!-- Profile Image -->
-            <div>
+            <div<?php echo $bv_attr('profile_image'); ?>>
                 <label class="block text-sm font-semibold text-[#1A1A1A] mb-2">
                     <?php _e('Profilbilde', 'bimverdi'); ?>
                 </label>
@@ -238,6 +251,7 @@ if ($profile_image_id) {
                 <input type="file" id="profile_image" name="profile_image" accept="image/jpeg,image/png,image/gif,image/webp"
                        class="w-full text-sm text-[#5A5A5A] file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border file:border-[#E5E0D5] file:text-sm file:font-medium file:bg-gray-100 file:text-[#1A1A1A] hover:file:bg-gray-200 file:cursor-pointer file:transition-colors">
                 <p class="mt-1 text-xs text-[#888888]"><?php _e('Last opp nytt profilbilde (valgfritt). Tillatte formater: jpg, png, gif, webp. Maks 5 MB.', 'bimverdi'); ?></p>
+                <?php echo $bv_hint('profile_image'); ?>
             </div>
 
             <!-- Divider -->

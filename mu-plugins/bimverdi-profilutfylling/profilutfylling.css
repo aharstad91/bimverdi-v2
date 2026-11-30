@@ -1,0 +1,99 @@
+/*
+ * Profilutfylling (krav 32-v1) – felles for Min side og wp-admin.
+ *
+ * Farger og kontrast (WCAG AA):
+ *  - Tekst #713F12 på bakgrunn #FEF9C3: ca. 9,6:1 (krav 4,5:1).
+ *  - Kantlinje #A16207 mot #FEF9C3: ca. 4,6:1 (krav 3:1 for grafikk).
+ * Ikke bare farge (regel 5): kantlinje til venstre, varselikon og tekst
+ * gjør markeringen forståelig også i gråtoner.
+ */
+
+.bv-profil-felt.bv-profil-tom {
+    background: #FEF9C3;
+    border-left: 4px solid #A16207;
+    border-radius: 6px;
+    padding: 12px 14px;
+}
+
+.bv-profil-hint {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    margin: 8px 0 0;
+    font-size: 14px;
+    line-height: 1.45;
+    font-weight: 500;
+    color: #713F12;
+}
+
+.bv-profil-hint[hidden],
+.bv-profil-teller[hidden] {
+    display: none !important;
+}
+
+.bv-profil-hint a,
+.bv-profil-teller a {
+    color: #713F12;
+    font-weight: 600;
+    text-decoration: underline;
+}
+
+.bv-profil-ikon {
+    flex-shrink: 0;
+    margin-top: 1px;
+}
+
+.bv-profil-teller {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    margin: 0 0 24px;
+    padding: 12px 16px;
+    background: #FEF9C3;
+    border: 1px solid #A16207;
+    border-left-width: 4px;
+    border-radius: 8px;
+    font-size: 14px;
+    line-height: 1.45;
+    color: #713F12;
+}
+
+/* ---------- wp-admin ---------- */
+
+.wp-admin .acf-field.bv-profil-felt.bv-profil-tom {
+    border-radius: 0;
+    padding: 15px 12px;
+}
+
+.wp-admin tr.bv-profil-tom > th,
+.wp-admin tr.bv-profil-tom > td {
+    background: #FEF9C3;
+}
+
+.wp-admin tr.bv-profil-tom > th {
+    border-left: 4px solid #A16207;
+    padding-left: 10px;
+}
+
+.wp-admin tr.bv-profil-felt.bv-profil-tom {
+    border: 0;
+    padding: 0;
+}
+
+.wp-admin .postbox.bv-profil-tom {
+    padding: 0;
+}
+
+.wp-admin .postbox.bv-profil-tom .inside {
+    background: #FEF9C3;
+}
+
+.wp-admin .bv-profil-teller.notice {
+    margin: 12px 0 16px;
+    box-shadow: none;
+}
+
+#bv-profilutfylling .bv-profil-teller {
+    margin: 0;
+}
