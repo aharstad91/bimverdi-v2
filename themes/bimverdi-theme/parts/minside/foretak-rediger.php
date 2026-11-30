@@ -106,6 +106,17 @@ if ($logo) {
     $logo_url = is_array($logo) ? ($logo['sizes']['medium'] ?? $logo['url'] ?? '') : (wp_get_attachment_image_url($logo, 'medium') ?: '');
 }
 
+// Foretakets LinkedIn (krav 32: anbefalt felt, fantes før bare i wp-admin)
+$linkedin_url = get_field('linkedin_url', $company_id) ?: '';
+
+// Krav 32: gul markering av tomme anbefalte felt (mu-plugins/bimverdi-profilutfylling.php).
+$bv_attr = function ($felt) use ($company_id) {
+    return function_exists('bv_profil_felt_attr') ? bv_profil_felt_attr('foretak', $company_id, $felt) : '';
+};
+$bv_hint = function ($felt) use ($company_id) {
+    return function_exists('bv_profil_felt_hint') ? bv_profil_felt_hint('foretak', $company_id, $felt) : '';
+};
+
 // Error messages
 $error = isset($_GET['bv_error']) ? sanitize_text_field($_GET['bv_error']) : '';
 $error_messages = [
@@ -140,6 +151,8 @@ $error_text = isset($error_messages[$error]) ? $error_messages[$error] : '';
             <p class="text-red-800 text-sm"><?php echo esc_html($error_text); ?></p>
         </div>
         <?php endif; ?>
+
+        <?php if (function_exists('bv_profil_teller')) { echo bv_profil_teller('foretak', $company_id); } ?>
 
         <!-- BRreg info notice -->
         <?php if ($org_nummer): ?>
@@ -224,7 +237,7 @@ $error_text = isset($error_messages[$error]) ? $error_messages[$error] : '';
                 </p>
             </div>
 
-            <div>
+            <div<?php echo $bv_attr('beskrivelse'); ?>>
                 <label for="beskrivelse" class="block text-sm font-semibold text-[#1A1A1A] mb-2">
                     <?php _e('Beskrivelse', 'bimverdi'); ?>
                 </label>
@@ -236,10 +249,11 @@ $error_text = isset($error_messages[$error]) ? $error_messages[$error] : '';
                 <p class="mt-1 text-xs text-[#888888]">
                     <?php _e('Maks 800 tegn. Vises på offentlig foretaksside.', 'bimverdi'); ?>
                 </p>
+                <?php echo $bv_hint('beskrivelse'); ?>
             </div>
 
             <!-- Logo -->
-            <div>
+            <div<?php echo $bv_attr('logo'); ?>>
                 <label class="block text-sm font-semibold text-[#1A1A1A] mb-2">
                     <?php _e('Logo', 'bimverdi'); ?>
                 </label>
@@ -252,6 +266,7 @@ $error_text = isset($error_messages[$error]) ? $error_messages[$error] : '';
                 <input type="file" id="logo" name="logo" accept="image/jpeg,image/png,image/gif,image/webp,image/svg+xml"
                        class="w-full text-sm text-[#5A5A5A] file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border file:border-[#E5E0D5] file:text-sm file:font-medium file:bg-gray-100 file:text-[#1A1A1A] hover:file:bg-gray-200 file:cursor-pointer file:transition-colors">
                 <p class="mt-1 text-xs text-[#888888]"><?php _e('Last opp ny logo (valgfritt). Tillatte formater: jpg, jpeg, png, gif, svg. Maks 5 MB.', 'bimverdi'); ?></p>
+                <?php echo $bv_hint('logo'); ?>
             </div>
 
             <!-- Divider -->
@@ -282,7 +297,7 @@ $error_text = isset($error_messages[$error]) ? $error_messages[$error] : '';
                     </div>
 
                     <!-- Nettside -->
-                    <div>
+                    <div<?php echo $bv_attr('hjemmeside'); ?>>
                         <label for="nettside" class="block text-sm font-semibold text-[#1A1A1A] mb-2">
                             <?php _e('Nettside', 'bimverdi'); ?>
                         </label>
@@ -290,6 +305,19 @@ $error_text = isset($error_messages[$error]) ? $error_messages[$error] : '';
                                placeholder="https://"
                                autocomplete="url"
                                class="w-full px-4 py-3 border border-[#E5E0D5] rounded-lg text-[#1A1A1A] placeholder:text-[#A8A29E] focus:outline-none focus:ring-2 focus:ring-[#FF8B5E] focus:border-transparent">
+                        <?php echo $bv_hint('hjemmeside'); ?>
+                    </div>
+
+                    <!-- LinkedIn (krav 32) -->
+                    <div<?php echo $bv_attr('linkedin_url'); ?>>
+                        <label for="linkedin_url" class="block text-sm font-semibold text-[#1A1A1A] mb-2">
+                            <?php _e('LinkedIn', 'bimverdi'); ?>
+                        </label>
+                        <input type="url" id="linkedin_url" name="linkedin_url" value="<?php echo esc_attr($linkedin_url); ?>"
+                               placeholder="https://www.linkedin.com/company/..."
+                               autocomplete="url"
+                               class="w-full px-4 py-3 border border-[#E5E0D5] rounded-lg text-[#1A1A1A] placeholder:text-[#A8A29E] focus:outline-none focus:ring-2 focus:ring-[#FF8B5E] focus:border-transparent">
+                        <?php echo $bv_hint('linkedin_url'); ?>
                     </div>
 
                     <!-- Nettside for egne arrangement (Trello #347 pkt 8) -->
@@ -311,6 +339,14 @@ $error_text = isset($error_messages[$error]) ? $error_messages[$error] : '';
 
             <!-- Divider -->
             <hr class="border-[#E5E0D5]">
+
+            <?php
+            // Krav 32: temagrupper meldes inn fra temagruppesidene, så her vises bare status og lenke.
+            $bv_temagruppe_rad = function_exists('bv_profil_temagruppe_rad') ? bv_profil_temagruppe_rad($company_id) : '';
+            if ($bv_temagruppe_rad !== ''): ?>
+            <?php echo $bv_temagruppe_rad; ?>
+            <hr class="border-[#E5E0D5]">
+            <?php endif; ?>
 
             <!-- Readonly address section -->
             <?php if ($gateadresse || $postnummer || $poststed): ?>

@@ -124,6 +124,9 @@ if ($bv_error && isset($oppgradering_errors[$bv_error])):
 
     <div class="space-y-8">
 
+        <?php // Krav 32: teller vises bare for den som kan redigere foretaket (og admin).
+        if (function_exists('bv_profil_teller')) { echo bv_profil_teller('foretak', $company_id, bimverdi_minside_url('foretak/rediger')); } ?>
+
         <!-- Company Header (Variant B: no box, divider below) -->
         <div class="pb-8 border-b border-[#E7E5E4]">
             <div class="flex items-start gap-4">

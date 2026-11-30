@@ -63,6 +63,9 @@ $display_name = bim_get_user_display_name($user_id);
         </div>
         <?php endif; ?>
 
+        <?php // Krav 32: teller med lenke til første tomme felt på redigeringssiden.
+        if (function_exists('bv_profil_teller')) { echo bv_profil_teller('bruker', $user_id, bimverdi_minside_url('profil/rediger')); } ?>
+
         <!-- Profile Header (Variant B: no box, divider below) -->
         <div class="pb-8 border-b border-[#E7E5E4]">
             <div class="flex items-start gap-4">
