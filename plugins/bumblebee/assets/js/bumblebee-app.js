@@ -394,14 +394,15 @@
 		});
 	}
 
-	/* Posisjonen til en hel betegnelse: ikke midt i et ord, og ikke del av en lengre betegnelse. */
+	/* Posisjonen til en hel betegnelse: ikke midt i et ord, og ikke del av en lengre betegnelse
+	 * (for eksempel «NS-EN 12845:2015» i «NS-EN 12845:2015+A2:2026»). */
 	function findStandard(hay, text) {
 		var from = 0;
 		var i;
 		while ((i = hay.indexOf(text, from)) >= 0) {
 			var before = i > 0 ? hay.charAt(i - 1) : '';
 			var after = hay.slice(i + text.length, i + text.length + 2);
-			if (!/[0-9A-Za-zÆØÅæøå]/.test(before) && !/^(\d|[:\-]\d)/.test(after)) {
+			if (!/[0-9A-Za-zÆØÅæøå]/.test(before) && !/^(\d|[:\-]\d|\+[A-Za-z])/.test(after)) {
 				return i;
 			}
 			from = i + 1;

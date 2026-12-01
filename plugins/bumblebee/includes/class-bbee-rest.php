@@ -612,6 +612,9 @@ class BBEE_Rest {
 			$names = function_exists( 'bimverdi_kildekategori_label' ) ? array_map( 'bimverdi_kildekategori_label', $cats ) : $cats;
 			return 'Kunnskapskilde (' . implode( ', ', $names ) . ')';
 		}
+		if ( 'arrangement' === $type ) {
+			return 'Arrangement' . $this->event_when( $post_id );
+		}
 		if ( isset( $labels[ $type ] ) ) {
 			return $labels[ $type ];
 		}
@@ -621,6 +624,66 @@ class BBEE_Rest {
 			return (string) $object->labels->singular_name;
 		}
 		return 'Nettside';
+	}
+
+	/**
+	 * Dato og status for et arrangement, for eksempel « (7. desember 2021, avholdt)».
+	 *
+	 * Datoen står i ACF-feltene arrangement_dato og slutt_dato (lagret som Ymd).
+	 * Uten dato: tom streng.
+	 *
+	 * @param int $post_id Arrangementet.
+	 * @return string
+	 */
+	protected function event_when( $post_id ) {
+		$start = $post_id ? $this->event_date( get_post_meta( $post_id, 'arrangement_dato', true ) ) : '';
+		$end   = $post_id ? $this->event_date( get_post_meta( $post_id, 'slutt_dato', true ) ) : '';
+		if ( '' === $start ) {
+			$start = $end;
+		}
+		if ( '' === $start ) {
+			return '';
+		}
+		$last  = ( '' !== $end && $end > $start ) ? $end : $start;
+		$today = wp_date( 'Ymd' );
+		if ( $last < $today ) {
+			$status = 'avholdt';
+		} elseif ( $start > $today ) {
+			$status = 'kommende';
+		} else {
+			$status = 'pågår i dag';
+		}
+		$when = $this->event_label( $start );
+		if ( $last !== $start ) {
+			$when .= ' – ' . $this->event_label( $last );
+		}
+		return ' (' . $when . ', ' . $status . ')';
+	}
+
+	/**
+	 * Normaliser en dato fra ACF til Ymd. Godtar Ymd og Y-m-d, og bare gyldige datoer.
+	 *
+	 * @param mixed $value Verdi fra databasen.
+	 * @return string Ymd, eller tom streng.
+	 */
+	protected function event_date( $value ) {
+		$digits = preg_replace( '/\D/', '', (string) $value );
+		if ( 8 !== strlen( $digits ) ) {
+			return '';
+		}
+		$ok = checkdate( (int) substr( $digits, 4, 2 ), (int) substr( $digits, 6, 2 ), (int) substr( $digits, 0, 4 ) );
+		return $ok ? $digits : '';
+	}
+
+	/**
+	 * Ymd som «7. desember 2021», i tidssonen til nettstedet.
+	 *
+	 * @param string $ymd Dato.
+	 * @return string
+	 */
+	protected function event_label( $ymd ) {
+		$date = DateTimeImmutable::createFromFormat( '!Ymd', $ymd, wp_timezone() );
+		return $date ? wp_date( 'j. F Y', $date->getTimestamp() ) : $ymd;
 	}
 
 	/**
@@ -819,6 +882,7 @@ class BBEE_Rest {
 			. $context
 			. "\n\n=====\n\nSPØRSMÅL: " . $message
 			. $tolket
+			. "\n\nDagens dato: " . wp_date( 'j. F Y' ) . '.'
 			. "\n\nSvar på norsk etter disse reglene:\n"
 			. "- Start med 2–4 setninger som svarer direkte: hovedregelen først, så unntak. Ta med de viktigste tallene og navnene fra kilden. "
 			. "Legg bare til detaljer som tilfører noe nytt. Vanligvis under 150 ord.\n"
@@ -838,6 +902,9 @@ class BBEE_Rest {
 			. "Lov ikke effekter som kilden ikke har målt eller dokumentert.\n"
 			. "- Når du skriver at et verktøy kan gjøre noe, må kilden knytte akkurat det verktøyet til akkurat den funksjonen, og til standarden når spørsmålet eller samtalen gjelder en bestemt standard. "
 			. "Ellers: si hva kilden viser, og at den ikke bekrefter resten. Dette gjelder også i oppfølgingsspørsmål.\n"
+			. "- Et arrangement er kommende bare når Type-linjen sier «kommende». Et avholdt arrangement er ikke kommende. "
+			. "Anbefal ikke påmelding til det. Nevn det bare hvis det svarer på spørsmålet, og si at det er avholdt. "
+			. "Når spørsmålet gjelder kommende arrangementer, og ingen kilde viser et kommende arrangement, si det.\n"
 			. "- Skriv navn på standarder slik kilden skriver dem, for eksempel «NS 3451:2022» eller «NS-EN 13501-1».\n"
 			. "- Ikke avslutt med hva kildene ikke sier. Nevn en mangel bare når den gjelder kjernen i spørsmålet.\n"
 			. "- Hvis kildene bare svarer delvis, si det kort i første setning, og svar med det kildene sier.\n"
@@ -981,12 +1048,28 @@ class BBEE_Rest {
 			$role    = ( 'assistant' === $m['role'] ) ? 'assistant' : 'user';
 			// Grense per melding, så åtte lange meldinger ikke sprenger konteksten til svarmodellen.
 			$content = $this->trim_text( sanitize_textarea_field( (string) $m['content'] ), 6000 );
+			if ( 'assistant' === $role ) {
+				// Kildetallene i et tidligere svar viser til kildelisten den gangen. Hvert svar nummererer
+				// kildene på nytt, så et gammelt [1] kan peke på en annen kilde nå. Fjern dem.
+				$content = $this->strip_citations( $content );
+			}
 			if ( '' === trim( $content ) ) {
 				continue;
 			}
 			$out[] = array( 'role' => $role, 'content' => $content );
 		}
 		return $out;
+	}
+
+	/**
+	 * Fjern kildetall som [3] og [3, 4] fra en tekst. Lenker i markdown, [tekst](url), blir stående.
+	 *
+	 * @param string $text Tekst.
+	 * @return string
+	 */
+	protected function strip_citations( $text ) {
+		$text = preg_replace( '/[ \t]*\[\d+(?:\s*,\s*\d+)*\](?!\()/u', '', (string) $text );
+		return (string) $text;
 	}
 
 	/**
