@@ -27,6 +27,12 @@ class BBEE_Standards {
 	const PATTERN = '(?:NS|ISO|EN|IEC|NEK)(?:[ \-\x{2010}-\x{2013}]?(?:EN|ISO|IEC))*[ \-\x{2010}-\x{2013}]?\d{3,5}(?:-\d{1,3})*(?::\d{4})?';
 
 	/**
+	 * Tillegg og rettelser etter betegnelsen, for eksempel «+A2:2026», «+AC:2020» og «+NA:2024».
+	 * De er en del av navnet i lenketeksten, men oppslaget bruker betegnelsen uten dem.
+	 */
+	const AMENDMENTS = '(?:\+(?:A|AC|NA)\d{0,2}(?::\d{4})?)*';
+
+	/**
 	 * Koble opp tømming av mellomlageret når begreper eller kunnskapskilder endres.
 	 */
 	public static function register_hooks() {
@@ -212,18 +218,19 @@ class BBEE_Standards {
 	 * @return array Liste med array( text, url, title, kind ).
 	 */
 	public static function links_for( $answer ) {
-		if ( ! preg_match_all( '/(?<![\p{L}\p{N}])(' . self::PATTERN . ')(?![\p{N}\p{L}]|-[\p{L}\p{N}])/u', (string) $answer, $m ) ) {
+		if ( ! preg_match_all( '/(?<![\p{L}\p{N}])(' . self::PATTERN . ')(' . self::AMENDMENTS . ')(?![\p{N}\p{L}]|-[\p{L}\p{N}])/u', (string) $answer, $m, PREG_SET_ORDER ) ) {
 			return array();
 		}
 		$map  = self::map();
 		$out  = array();
 		$seen = array();
-		foreach ( array_unique( $m[1] ) as $text ) {
+		foreach ( $m as $match ) {
+			$text = $match[1] . $match[2];
 			if ( isset( $seen[ $text ] ) ) {
 				continue;
 			}
 			$seen[ $text ] = true;
-			$hit           = self::lookup( $text, $map );
+			$hit           = self::lookup( $match[1], $map );
 			if ( ! $hit ) {
 				continue;
 			}
