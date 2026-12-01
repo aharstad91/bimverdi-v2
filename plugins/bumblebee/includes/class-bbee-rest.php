@@ -637,10 +637,13 @@ class BBEE_Rest {
 	 */
 	protected function event_when( $post_id ) {
 		$start = $post_id ? $this->event_date( get_post_meta( $post_id, 'arrangement_dato', true ) ) : '';
+		$end   = $post_id ? $this->event_date( get_post_meta( $post_id, 'slutt_dato', true ) ) : '';
+		if ( '' === $start ) {
+			$start = $end;
+		}
 		if ( '' === $start ) {
 			return '';
 		}
-		$end   = $this->event_date( get_post_meta( $post_id, 'slutt_dato', true ) );
 		$last  = ( '' !== $end && $end > $start ) ? $end : $start;
 		$today = wp_date( 'Ymd' );
 		if ( $last < $today ) {
@@ -648,21 +651,39 @@ class BBEE_Rest {
 		} elseif ( $start > $today ) {
 			$status = 'kommende';
 		} else {
-			$status = 'i dag';
+			$status = 'pågår i dag';
 		}
-		$ts = strtotime( substr( $start, 0, 4 ) . '-' . substr( $start, 4, 2 ) . '-' . substr( $start, 6, 2 ) . ' 12:00:00' );
-		return ' (' . wp_date( 'j. F Y', $ts ) . ', ' . $status . ')';
+		$when = $this->event_label( $start );
+		if ( $last !== $start ) {
+			$when .= ' – ' . $this->event_label( $last );
+		}
+		return ' (' . $when . ', ' . $status . ')';
 	}
 
 	/**
-	 * Normaliser en dato fra ACF til Ymd. Godtar Ymd og Y-m-d.
+	 * Normaliser en dato fra ACF til Ymd. Godtar Ymd og Y-m-d, og bare gyldige datoer.
 	 *
 	 * @param mixed $value Verdi fra databasen.
 	 * @return string Ymd, eller tom streng.
 	 */
 	protected function event_date( $value ) {
 		$digits = preg_replace( '/\D/', '', (string) $value );
-		return ( 8 === strlen( $digits ) ) ? substr( $digits, 0, 8 ) : '';
+		if ( 8 !== strlen( $digits ) ) {
+			return '';
+		}
+		$ok = checkdate( (int) substr( $digits, 4, 2 ), (int) substr( $digits, 6, 2 ), (int) substr( $digits, 0, 4 ) );
+		return $ok ? $digits : '';
+	}
+
+	/**
+	 * Ymd som «7. desember 2021», i tidssonen til nettstedet.
+	 *
+	 * @param string $ymd Dato.
+	 * @return string
+	 */
+	protected function event_label( $ymd ) {
+		$date = DateTimeImmutable::createFromFormat( '!Ymd', $ymd, wp_timezone() );
+		return $date ? wp_date( 'j. F Y', $date->getTimestamp() ) : $ymd;
 	}
 
 	/**
@@ -883,7 +904,7 @@ class BBEE_Rest {
 			. "Ellers: si hva kilden viser, og at den ikke bekrefter resten. Dette gjelder også i oppfølgingsspørsmål.\n"
 			. "- Et arrangement er kommende bare når Type-linjen sier «kommende». Et avholdt arrangement er ikke kommende. "
 			. "Anbefal ikke påmelding til det. Nevn det bare hvis det svarer på spørsmålet, og si at det er avholdt. "
-			. "Hvis ingen kilder viser et kommende arrangement, si det.\n"
+			. "Når spørsmålet gjelder kommende arrangementer, og ingen kilde viser et kommende arrangement, si det.\n"
 			. "- Skriv navn på standarder slik kilden skriver dem, for eksempel «NS 3451:2022» eller «NS-EN 13501-1».\n"
 			. "- Ikke avslutt med hva kildene ikke sier. Nevn en mangel bare når den gjelder kjernen i spørsmålet.\n"
 			. "- Hvis kildene bare svarer delvis, si det kort i første setning, og svar med det kildene sier.\n"
