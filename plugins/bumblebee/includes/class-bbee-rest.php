@@ -338,7 +338,11 @@ class BBEE_Rest {
 			return '';
 		}
 		$text = trim( preg_replace( '/^["\'«»“”„]+|["\'«»“”„]+$/u', '', trim( preg_replace( '/\s+/u', ' ', $raw ) ) ) );
-		if ( '' === $text || preg_match( '/^UENDRET\b/u', $text ) ) {
+		// «UENDRET» i alle skrivemåter, og avvisninger, betyr: bruk originalen.
+		if ( '' === $text || preg_match( '/^(uendret|unchanged)\b/iu', $text ) ) {
+			return '';
+		}
+		if ( preg_match( '/^(beklager|dessverre|jeg kan ikke|kan ikke hjelpe|sorry|i\'?m sorry|i can(no|\')t)\b/iu', $text ) ) {
 			return '';
 		}
 		$len = function_exists( 'mb_strlen' ) ? mb_strlen( $text ) : strlen( $text );
@@ -700,7 +704,8 @@ class BBEE_Rest {
 				continue;
 			}
 			$role    = ( 'assistant' === $m['role'] ) ? 'assistant' : 'user';
-			$content = sanitize_textarea_field( (string) $m['content'] );
+			// Grense per melding, så åtte lange meldinger ikke sprenger konteksten til svarmodellen.
+			$content = $this->trim_text( sanitize_textarea_field( (string) $m['content'] ), 6000 );
 			if ( '' === trim( $content ) ) {
 				continue;
 			}
