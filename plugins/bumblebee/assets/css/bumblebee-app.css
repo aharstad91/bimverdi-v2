@@ -233,20 +233,107 @@
 }
 .bbee-cite:hover { background: var(--bbee-accent); color: #FFFFFF !important; }
 
-/* Kildeliste under svaret. */
-.bbee-sources { margin-top: 16px; }
+/* Relevante ressurser: det søket fant, gruppert etter type. Skillelinjer, ingen boks. */
+.bbee-resources {
+	margin-top: 20px;
+	padding-top: 12px;
+	border-top: 1px solid var(--bbee-line);
+}
 
+.bbee-resources__label,
 .bbee-sources__label {
 	margin: 0 0 8px;
 	font-size: 13px;
-	font-weight: 500;
+	font-weight: 600;
 	color: var(--bbee-text-2);
 }
 
+.bbee-resgroup {
+	display: grid;
+	grid-template-columns: 160px 1fr;
+	gap: 4px 16px;
+	padding: 8px 0;
+	border-top: 1px solid var(--bbee-line);
+	font-size: 14px;
+}
+.bbee-resgroup:first-of-type { border-top: 0; }
+
+.bbee-resgroup__name { color: var(--bbee-text-2); font-weight: 500; }
+
+.bbee-resgroup__list {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.bbee-resgroup__list a { color: var(--bbee-text); text-decoration: none; }
+.bbee-resgroup__list a:hover { text-decoration: underline; text-underline-offset: 2px; }
+.bbee-resgroup__list a:focus-visible { outline: 2px solid var(--bbee-text); outline-offset: 2px; }
+
+.bbee-more {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--bbee-text-2);
+	font: inherit;
+	font-size: 13px;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+	cursor: pointer;
+}
+.bbee-more:hover { color: var(--bbee-text); }
+.bbee-more:focus-visible { outline: 2px solid var(--bbee-text); outline-offset: 2px; }
+
+.bbee-badge {
+	display: inline-block;
+	margin-left: 8px;
+	padding: 2px 8px;
+	border-radius: 10px;
+	background: var(--bbee-user);
+	color: var(--bbee-text-2);
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1.4;
+	white-space: nowrap;
+	vertical-align: 1px;
+}
+
+/* Kilder (n): sidene svaret viser til, med merke og utdrag. */
+.bbee-sources {
+	margin-top: 16px;
+	padding-top: 12px;
+	border-top: 1px solid var(--bbee-line);
+}
+
+button.bbee-sources__label {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 0;
+	border: 0;
+	background: none;
+	font-family: inherit;
+	cursor: pointer;
+}
+button.bbee-sources__label::before {
+	content: "";
+	width: 0;
+	height: 0;
+	border-left: 4px solid transparent;
+	border-right: 4px solid transparent;
+	border-top: 5px solid currentColor;
+	transition: transform .15s ease;
+}
+button.bbee-sources__label[aria-expanded="false"]::before { transform: rotate(-90deg); }
+button.bbee-sources__label:hover { color: var(--bbee-text); }
+button.bbee-sources__label:focus-visible { outline: 2px solid var(--bbee-text); outline-offset: 2px; }
+
 .bbee-sources__list {
 	display: flex;
-	flex-wrap: wrap;
-	gap: 8px;
+	flex-direction: column;
+	gap: 12px;
 	margin: 0;
 	padding: 0;
 	list-style: none;
@@ -254,28 +341,19 @@
 
 .bbee-source {
 	display: flex;
-	align-items: center;
-	gap: 8px;
-	max-width: 100%;
-	height: 32px;
-	padding: 0 12px 0 6px;
-	border: 1px solid var(--bbee-line);
-	border-radius: 16px;
-	background: var(--bbee-surface);
-	color: var(--bbee-text);
-	font-size: 13px;
-	line-height: 1;
-	text-decoration: none;
+	align-items: flex-start;
+	gap: 10px;
+	font-size: 14px;
 }
-.bbee-source:hover { border-color: var(--bbee-line-strong); background: var(--bbee-user); }
-.bbee-source:focus-visible { outline: 2px solid var(--bbee-text); outline-offset: 2px; }
 
 .bbee-source__n {
 	display: inline-flex;
+	flex: none;
 	align-items: center;
 	justify-content: center;
 	width: 20px;
 	height: 20px;
+	margin-top: 1px;
 	border-radius: 10px;
 	background: var(--bbee-user);
 	font-size: 11px;
@@ -284,14 +362,33 @@
 }
 .bbee-source.is-cited .bbee-source__n { background: var(--bbee-accent); color: #FFFFFF; }
 
-.bbee-source__title {
-	max-width: 280px;
+.bbee-source__main { min-width: 0; }
+
+.bbee-source__head { line-height: 1.4; }
+
+.bbee-source__title { color: var(--bbee-text); font-weight: 500; text-decoration: none; }
+a.bbee-source__title:hover { text-decoration: underline; text-underline-offset: 2px; }
+a.bbee-source__title:focus-visible { outline: 2px solid var(--bbee-text); outline-offset: 2px; }
+
+.bbee-source__host { margin-left: 8px; color: var(--bbee-muted); font-size: 12px; white-space: nowrap; }
+
+.bbee-source__excerpt {
+	display: -webkit-box;
+	margin: 2px 0 0;
 	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	color: var(--bbee-text-2);
+	font-size: 13px;
+	line-height: 1.45;
 }
 
-.bbee-source__host { color: var(--bbee-muted); white-space: nowrap; }
+/* Standardnavn i svaret som lenker til siden om standarden. */
+.bbee-msg__body a.bbee-std { text-decoration-style: dotted; }
+
+@media (max-width: 640px) {
+	.bbee-resgroup { grid-template-columns: 1fr; }
+}
 
 /* Handlinger under svaret. */
 .bbee-actions {

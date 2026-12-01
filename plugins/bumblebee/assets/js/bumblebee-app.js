@@ -116,9 +116,13 @@
 				var answer = (r.data && r.data.answer) ? String(r.data.answer) : '';
 				var sources = (r.data && r.data.sources) ? r.data.sources : [];
 				var logId = (r.data && r.data.log_id) ? r.data.log_id : '';
-				addBot(answer, sources, logId);
+				var extra = {
+					groups: (r.data && r.data.resource_groups) ? r.data.resource_groups : [],
+					standards: (r.data && r.data.standard_links) ? r.data.standard_links : []
+				};
+				addBot(answer, sources, logId, extra);
 				history.push({ role: 'assistant', content: answer });
-				turns.push({ kind: 'bot', text: answer, sources: sources, logId: logId });
+				turns.push({ kind: 'bot', text: answer, sources: sources, logId: logId, groups: extra.groups, standards: extra.standards });
 				save();
 			})
 			.catch(function () {
@@ -155,11 +159,17 @@
 		scrollDown();
 	}
 
-	function addBot(text, sources, logId) {
+	function addBot(text, sources, logId, extra) {
+		extra = extra || {};
 		var el = div('bbee-msg bbee-msg--bot');
 		var body = div('bbee-msg__body');
 		body.innerHTML = renderMarkdown(text, sources);
+		linkStandards(body, extra.standards || []);
 		el.appendChild(body);
+
+		if (extra.groups && extra.groups.length) {
+			el.appendChild(renderResources(extra.groups));
+		}
 
 		var cited = citedNumbers(text);
 		if (sources && sources.length) {
@@ -190,15 +200,91 @@
 		return el;
 	}
 
-	function renderSources(sources, cited) {
-		var wrap = div('bbee-sources');
+	/* «Relevante ressurser»: det søket fant, gruppert etter type. Tre synlige per gruppe. */
+	function renderResources(groups) {
+		var VISIBLE = 3;
+		var wrap = div('bbee-resources');
 		var label = document.createElement('p');
-		label.className = 'bbee-sources__label';
-		label.textContent = (T.sources || 'Kilder') + ' (' + sources.length + ')';
+		label.className = 'bbee-resources__label';
+		label.textContent = T.resources || 'Relevante ressurser';
 		wrap.appendChild(label);
 
-		var list = document.createElement('ul');
+		groups.forEach(function (g) {
+			if (!g || !g.items || !g.items.length) {
+				return;
+			}
+			var row = div('bbee-resgroup');
+			var name = div('bbee-resgroup__name');
+			name.textContent = g.label || '';
+			row.appendChild(name);
+
+			var list = document.createElement('ul');
+			list.className = 'bbee-resgroup__list';
+			g.items.forEach(function (item, i) {
+				var url = safeUrl(item.url);
+				if (!url) {
+					return;
+				}
+				var li = document.createElement('li');
+				if (i >= VISIBLE) {
+					li.hidden = true;
+					li.className = 'is-extra';
+				}
+				var a = document.createElement('a');
+				a.href = url;
+				a.target = '_blank';
+				a.rel = 'noopener';
+				a.textContent = decode(item.title) || url;
+				li.appendChild(a);
+				if (item.paid && item.badge) {
+					var b = document.createElement('span');
+					b.className = 'bbee-badge';
+					b.textContent = item.badge;
+					li.appendChild(b);
+				}
+				list.appendChild(li);
+			});
+
+			var hidden = list.querySelectorAll('li.is-extra');
+			if (hidden.length) {
+				var more = document.createElement('button');
+				more.type = 'button';
+				more.className = 'bbee-more';
+				more.setAttribute('aria-expanded', 'false');
+				more.textContent = (T.showMore || 'Vis flere') + ' (' + hidden.length + ')';
+				more.addEventListener('click', function () {
+					var open = more.getAttribute('aria-expanded') === 'true';
+					Array.prototype.forEach.call(hidden, function (li) { li.hidden = open; });
+					more.setAttribute('aria-expanded', open ? 'false' : 'true');
+					more.textContent = open ? (T.showMore || 'Vis flere') + ' (' + hidden.length + ')' : (T.showFewer || 'Vis færre');
+				});
+				var moreLi = document.createElement('li');
+				moreLi.appendChild(more);
+				list.appendChild(moreLi);
+			}
+
+			row.appendChild(list);
+			wrap.appendChild(row);
+		});
+		return wrap;
+	}
+
+	/* «Kilder (n)»: sidene svaret viser til, med merke og utdrag. Knappen folder listen inn og ut. */
+	function renderSources(sources, cited) {
+		var wrap = div('bbee-sources');
+		var listId = 'bbee-src-' + Math.random().toString(36).slice(2, 9);
+
+		var toggle = document.createElement('button');
+		toggle.type = 'button';
+		toggle.className = 'bbee-sources__label';
+		toggle.setAttribute('aria-expanded', 'true');
+		toggle.setAttribute('aria-controls', listId);
+		toggle.textContent = (T.sources || 'Kilder') + ' (' + sources.length + ')';
+		wrap.appendChild(toggle);
+
+		var list = document.createElement('ol');
 		list.className = 'bbee-sources__list';
+		list.id = listId;
 
 		// Kilder svaret viser til, kommer først.
 		var ordered = sources.slice().sort(function (a, b) {
@@ -206,35 +292,131 @@
 		});
 
 		ordered.forEach(function (s) {
+			var url = safeUrl(s.url);
 			var li = document.createElement('li');
-			var a = document.createElement('a');
-			a.className = 'bbee-source' + (cited[String(s.n)] ? ' is-cited' : '');
-			a.href = s.url || '#';
-			a.target = '_blank';
-			a.rel = 'noopener';
-			a.title = decode(s.title) || s.url || '';
+			li.className = 'bbee-source' + (cited[String(s.n)] ? ' is-cited' : '');
 
 			var n = document.createElement('span');
 			n.className = 'bbee-source__n';
 			n.textContent = String(s.n);
+			li.appendChild(n);
 
-			var title = document.createElement('span');
+			var main = div('bbee-source__main');
+			var head = div('bbee-source__head');
+			var title = document.createElement(url ? 'a' : 'span');
 			title.className = 'bbee-source__title';
+			if (url) {
+				title.href = url;
+				title.target = '_blank';
+				title.rel = 'noopener';
+			}
 			title.textContent = decode(s.title) || s.url || '';
+			head.appendChild(title);
 
+			if (s.badge) {
+				var badge = document.createElement('span');
+				badge.className = 'bbee-badge';
+				badge.textContent = s.badge;
+				head.appendChild(badge);
+			}
 			var host = document.createElement('span');
 			host.className = 'bbee-source__host';
 			host.textContent = hostOf(s.url);
+			head.appendChild(host);
+			main.appendChild(head);
 
-			a.appendChild(n);
-			a.appendChild(title);
-			a.appendChild(host);
-			li.appendChild(a);
+			if (s.excerpt) {
+				var ex = document.createElement('p');
+				ex.className = 'bbee-source__excerpt';
+				ex.textContent = s.excerpt;
+				main.appendChild(ex);
+			}
+			li.appendChild(main);
 			list.appendChild(li);
+		});
+
+		toggle.addEventListener('click', function () {
+			var open = toggle.getAttribute('aria-expanded') === 'true';
+			list.hidden = open;
+			toggle.setAttribute('aria-expanded', open ? 'false' : 'true');
 		});
 
 		wrap.appendChild(list);
 		return wrap;
+	}
+
+	/*
+	 * Lenk standardene i svaret, for eksempel «NS 3451», til siden om dem på BIM Verdi.
+	 * Bare tekstnoder utenfor lenker og kode. Første forekomst av hver skrivemåte.
+	 */
+	function linkStandards(root, standards) {
+		if (!standards || !standards.length) {
+			return;
+		}
+		// Lengste først, så «NS 3451:2022» lenkes før «NS 3451».
+		var list = standards.slice().sort(function (a, b) { return String(b.text).length - String(a.text).length; });
+		list.forEach(function (std) {
+			var text = String(std.text || '');
+			var url = safeUrl(std.url);
+			if (!text || !url) {
+				return;
+			}
+			var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+				acceptNode: function (node) {
+					var p = node.parentNode;
+					while (p && p !== root) {
+						if (p.nodeName === 'A' || p.nodeName === 'CODE') {
+							return NodeFilter.FILTER_REJECT;
+						}
+						p = p.parentNode;
+					}
+					return NodeFilter.FILTER_ACCEPT;
+				}
+			});
+			var node;
+			while ((node = walker.nextNode())) {
+				var at = findStandard(node.nodeValue, text);
+				if (at < 0) {
+					continue;
+				}
+				var rest = node.splitText(at);
+				rest.splitText(text.length);
+				var a = document.createElement('a');
+				a.className = 'bbee-std';
+				a.href = url;
+				a.target = '_blank';
+				a.rel = 'noopener';
+				a.title = decode(std.title || '');
+				a.textContent = text;
+				rest.parentNode.replaceChild(a, rest);
+				return;
+			}
+		});
+	}
+
+	/* Posisjonen til en hel betegnelse: ikke midt i et ord, og ikke del av en lengre betegnelse. */
+	function findStandard(hay, text) {
+		var from = 0;
+		var i;
+		while ((i = hay.indexOf(text, from)) >= 0) {
+			var before = i > 0 ? hay.charAt(i - 1) : '';
+			var after = hay.slice(i + text.length, i + text.length + 2);
+			if (!/[0-9A-Za-zÆØÅæøå]/.test(before) && !/^(\d|[:\-]\d)/.test(after)) {
+				return i;
+			}
+			from = i + 1;
+		}
+		return -1;
+	}
+
+	/* Bare http(s)-lenker. */
+	function safeUrl(url) {
+		try {
+			var u = new URL(String(url || ''), window.location.href);
+			return (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : '';
+		} catch (e) {
+			return '';
+		}
 	}
 
 	function renderActions(text, logId) {
@@ -486,7 +668,8 @@
 			if (t.kind === 'user') {
 				addUser(t.text);
 			} else {
-				addBot(t.text, t.sources || [], t.logId || '');
+				// Samtaler lagret før #70 har bare sources. De vises som før, uten ressursboks.
+				addBot(t.text, t.sources || [], t.logId || '', { groups: t.groups || [], standards: t.standards || [] });
 			}
 		});
 	}

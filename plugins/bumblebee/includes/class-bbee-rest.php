@@ -607,9 +607,10 @@ class BBEE_Rest {
 		}
 
 		foreach ( $sources as $i => $src ) {
-			list( $kind, $badge ) = $this->classify_source( $src );
+			list( $kind, $badge, $paid ) = array_pad( $this->classify_source( $src ), 3, false );
 			$sources[ $i ]['kind']  = $kind;
 			$sources[ $i ]['badge'] = $badge;
+			$sources[ $i ]['paid']  = (bool) $paid;
 		}
 		return $sources;
 	}
@@ -618,7 +619,7 @@ class BBEE_Rest {
 	 * Gruppe og merke for én kilde.
 	 *
 	 * @param array $src Kilde.
-	 * @return array array( kind, badge ). Tom kind = vises ikke i ressursboksen.
+	 * @return array array( kind, badge, paid ). Tom kind = vises ikke i ressursboksen.
 	 */
 	protected function classify_source( $src ) {
 		$type    = isset( $src['post_type'] ) ? (string) $src['post_type'] : '';
@@ -638,10 +639,11 @@ class BBEE_Rest {
 					$badge = __( 'Kunnskapskilde', 'bumblebee' );
 				}
 				$tilgang = $post_id ? (string) get_post_meta( $post_id, 'tilgang', true ) : '';
-				if ( in_array( $tilgang, array( 'betalt', 'abonnement' ), true ) ) {
+				$paid    = in_array( $tilgang, array( 'betalt', 'abonnement' ), true );
+				if ( $paid ) {
 					$badge = __( 'Betalt original', 'bumblebee' );
 				}
-				return array( $kind, $badge );
+				return array( $kind, $badge, $paid );
 			case 'verktoy':
 				return array( 'verktoy', __( 'Verktøy', 'bumblebee' ) );
 			case 'bv_begrep':
@@ -688,6 +690,7 @@ class BBEE_Rest {
 				'title' => html_entity_decode( (string) $src['title'], ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
 				'url'   => (string) $src['url'],
 				'badge' => (string) $src['badge'],
+				'paid'  => ! empty( $src['paid'] ),
 				'cited' => ! empty( $src['cited'] ),
 			);
 		}
@@ -695,10 +698,18 @@ class BBEE_Rest {
 		$out = array();
 		foreach ( $kinds as $key => $label ) {
 			if ( ! empty( $groups[ $key ] ) ) {
+				// Ressurser svaret viser til, først. Ellers rangeringen fra søket (lavt nummer først).
+				$items = $groups[ $key ];
+				usort(
+					$items,
+					function ( $a, $b ) {
+						return ( (int) $b['cited'] - (int) $a['cited'] ) ?: ( $a['n'] - $b['n'] );
+					}
+				);
 				$out[] = array(
 					'key'   => $key,
 					'label' => $label,
-					'items' => $groups[ $key ],
+					'items' => $items,
 				);
 			}
 		}
