@@ -300,6 +300,10 @@
 	vertical-align: 1px;
 }
 
+/* Skjult med hidden-attributtet, også når elementet ellers er flex. */
+.bbee-sources__list[hidden],
+.bbee-resgroup__list li[hidden] { display: none; }
+
 /* Kilder (n): sidene svaret viser til, med merke og utdrag. */
 .bbee-sources {
 	margin-top: 16px;

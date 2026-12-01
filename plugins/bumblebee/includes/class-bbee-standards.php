@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class BBEE_Standards {
 
-	const CACHE_KEY = 'bbee_standard_map_v1';
+	const CACHE_KEY = 'bbee_standard_map_v2';
 
 	/**
 	 * Betegnelse: prefiks (NS, NS-EN, NS-EN ISO, ISO, EN, IEC, NEK), nummer, deler og år.
@@ -76,7 +76,7 @@ class BBEE_Standards {
 	 * @return string
 	 */
 	public static function designation_at_start( $title ) {
-		if ( preg_match( '/^\s*(' . self::PATTERN . ')(?![\p{N}])/u', (string) $title, $m ) ) {
+		if ( preg_match( '/^\s*(' . self::PATTERN . ')(?![\p{N}\p{L}]|-[\p{L}\p{N}])/u', (string) $title, $m ) ) {
 			return $m[1];
 		}
 		return '';
@@ -117,6 +117,12 @@ class BBEE_Standards {
 			AND post_type IN ('bv_begrep','kunnskapskilde')"
 		);
 
+		// Metadata for alle postene i én spørring, ikke én per begrep.
+		$ids = array_map( 'intval', wp_list_pluck( (array) $rows, 'ID' ) );
+		if ( ! empty( $ids ) ) {
+			update_meta_cache( 'post', $ids );
+		}
+
 		foreach ( (array) $rows as $row ) {
 			$title = html_entity_decode( (string) $row->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 			$id    = (int) $row->ID;
@@ -144,6 +150,11 @@ class BBEE_Standards {
 				continue;
 			}
 
+			// Bare kunnskapskilder i kategorien Standard. «ISO 9001-sertifisert bedrift» er ikke standarden.
+			$cats = function_exists( 'bimverdi_get_kildekategorier' ) ? bimverdi_get_kildekategorier( $id ) : array( 'standard' );
+			if ( ! in_array( 'standard', $cats, true ) ) {
+				continue;
+			}
 			$designation = self::designation_at_start( $title );
 			if ( '' === $designation ) {
 				continue;
@@ -201,7 +212,7 @@ class BBEE_Standards {
 	 * @return array Liste med array( text, url, title, kind ).
 	 */
 	public static function links_for( $answer ) {
-		if ( ! preg_match_all( '/(?<![\p{L}\p{N}])(' . self::PATTERN . ')(?![\p{N}])/u', (string) $answer, $m ) ) {
+		if ( ! preg_match_all( '/(?<![\p{L}\p{N}])(' . self::PATTERN . ')(?![\p{N}\p{L}]|-[\p{L}\p{N}])/u', (string) $answer, $m ) ) {
 			return array();
 		}
 		$map  = self::map();

@@ -555,8 +555,10 @@ class BBEE_Rest {
 		// Bare felt og ingen beskrivelse: ingen utdrag. Appen viser da bare tittel og merke.
 		$text = trim( implode( ' ', $keep ) );
 
-		if ( '' !== $title && 0 === mb_stripos( $text, $title ) ) {
-			$text = ltrim( mb_substr( $text, mb_strlen( $title ) ), ' .:–-' );
+		// Byte-basert sammenligning: virker uten mbstring, og tittelen er hel UTF-8.
+		if ( '' !== $title && 0 === stripos( $text, $title ) ) {
+			$text = ltrim( (string) substr( $text, strlen( $title ) ), ' .:-' );
+			$text = preg_replace( '/^[\x{2013}\x{2014}]\s*/u', '', $text );
 		}
 		if ( $index > 0 && preg_match( '/^\S*\s+(.*)$/us', $text, $m ) ) {
 			// Hopp over det avkuttede første ordet.
