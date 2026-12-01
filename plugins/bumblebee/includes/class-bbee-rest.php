@@ -612,7 +612,15 @@ class BBEE_Rest {
 			$names = function_exists( 'bimverdi_kildekategori_label' ) ? array_map( 'bimverdi_kildekategori_label', $cats ) : $cats;
 			return 'Kunnskapskilde (' . implode( ', ', $names ) . ')';
 		}
-		return isset( $labels[ $type ] ) ? $labels[ $type ] : 'Nettside';
+		if ( isset( $labels[ $type ] ) ) {
+			return $labels[ $type ];
+		}
+		// Andre innholdstyper som er lagt til i innstillingene: bruk navnet typen er registrert med.
+		$object = '' !== $type ? get_post_type_object( $type ) : null;
+		if ( $object && ! empty( $object->labels->singular_name ) ) {
+			return (string) $object->labels->singular_name;
+		}
+		return 'Nettside';
 	}
 
 	/**
@@ -822,11 +830,13 @@ class BBEE_Rest {
 			. "- Et krav i lov eller forskrift trenger et utdrag fra loven eller forskriften, eller fra en veileder som gjengir paragrafen. "
 			. "Si hvilke bygg og tiltak kravet gjelder, og hva kravet omfatter (for eksempel moduler eller bygningsdeler), slik kilden sier det. "
 			. "Hvis utdragene ikke viser omfanget, si det i én setning.\n"
-			. "- Bruk aldri et høringsnotat, en utredning eller et forslag som kilde for hva som gjelder i dag. Nevn dem bare som forslag, og si at de er forslag.\n"
-			. "- Når forskriften viser til en standard, er bare det forskriften selv nevner påkrevd. Resten av standarden er metode. Kall ikke andre standarder påkrevd uten at forskriften sier det.\n"
+			. "- Et høringsnotat, en utredning eller et forslag er kilde for hva som gjelder i dag bare når teksten sier uttrykkelig at det gjelder i dag. "
+			. "Det de foreslår, er forslag. Si det.\n"
+			. "- Når forskriften viser til en standard, kall bare det påkrevd som et utdrag sier er påkrevd. Andre deler av standarden og andre standarder er ikke påkrevd uten slikt belegg.\n"
 			. "- En kilde av typen Pilotprosjekt beskriver et prosjekt og løsningen det foreslår eller prøver ut. Skriv «piloten foreslår» eller «piloten prøver ut». "
-			. "Skriv ikke at løsningen finnes, tilbys eller kan tas i bruk, og lov ikke effekter, med mindre kilden sier at den er ferdig eller har målt effekten.\n"
-			. "- Når du skriver at et verktøy kan gjøre noe, må kilden knytte akkurat det verktøyet til akkurat den funksjonen, og til standarden brukeren spør om. "
+			. "Skriv ikke at løsningen finnes, tilbys eller kan tas i bruk, med mindre kilden sier at den er ferdig eller i bruk. "
+			. "Lov ikke effekter som kilden ikke har målt eller dokumentert.\n"
+			. "- Når du skriver at et verktøy kan gjøre noe, må kilden knytte akkurat det verktøyet til akkurat den funksjonen, og til standarden når spørsmålet eller samtalen gjelder en bestemt standard. "
 			. "Ellers: si hva kilden viser, og at den ikke bekrefter resten. Dette gjelder også i oppfølgingsspørsmål.\n"
 			. "- Skriv navn på standarder slik kilden skriver dem, for eksempel «NS 3451:2022» eller «NS-EN 13501-1».\n"
 			. "- Ikke avslutt med hva kildene ikke sier. Nevn en mangel bare når den gjelder kjernen i spørsmålet.\n"
