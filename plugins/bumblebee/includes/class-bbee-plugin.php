@@ -383,6 +383,7 @@ class BBEE_Plugin {
 		$this->rest->register_hooks();
 		$this->shortcode->register_hooks();
 		$this->crawler->register_hooks();
+		BBEE_Standards::register_hooks();
 
 		if ( is_admin() ) {
 			$this->admin = new BBEE_Admin( $this->indexer, $this->crawler );

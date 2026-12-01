@@ -139,8 +139,10 @@ class BBEE_Rest {
 			return rest_ensure_response(
 				array(
 					'answer'       => __( 'Jeg fant ikke dekning for dette spørsmålet i kunnskapskildene på nettstedet. Prøv gjerne å omformulere, eller still et mer spesifikt spørsmål.', 'bumblebee' ),
-					'sources'      => array(),
-					'no_coverage'  => true,
+					'sources'         => array(),
+					'resource_groups' => array(),
+					'standard_links'  => array(),
+					'no_coverage'     => true,
 					'search_query' => $search_query,
 					'log_id'       => BBEE_Log::add( $message, 0 ),
 				)
@@ -185,6 +187,8 @@ class BBEE_Rest {
 			}
 		}
 
+		$sources = $this->describe_sources( $sources );
+
 		// Brukeren ser bare kildene svaret viser til. Numrene er de samme som i teksten.
 		$shown = array_values(
 			array_filter(
@@ -197,10 +201,14 @@ class BBEE_Rest {
 
 		return rest_ensure_response(
 			array(
-				'answer'       => $answer,
-				'sources'      => $shown,
-				'all_sources'  => $sources,
-				'no_coverage'  => $no_coverage,
+				'answer'          => $answer,
+				'sources'         => $shown,
+				'all_sources'     => $sources,
+				// Uten dekning viser vi ingen ressurser, så brukeren ikke tror at de svarer på spørsmålet.
+				'resource_groups' => $no_coverage ? array() : $this->resource_groups( $sources ),
+				// Standarder som er nevnt i svaret, med lenke til siden om dem på BIM Verdi.
+				'standard_links'  => BBEE_Standards::links_for( $answer ),
+				'no_coverage'     => $no_coverage,
 				'search_query' => $search_query,
 				'log_id'       => BBEE_Log::add( $message, count( $shown ) ),
 			)
@@ -492,10 +500,14 @@ class BBEE_Rest {
 			$context_parts[] = sprintf( "[%d] Tittel: %s\nURL: %s\nUtdrag:\n%s", $n, $first['title'], $first['url'], $text );
 
 			$source = array(
-				'n'       => $n,
-				'title'   => $first['title'],
-				'url'     => $first['url'],
-				'post_id' => $first['post_id'],
+				'n'           => $n,
+				'title'       => $first['title'],
+				'url'         => $first['url'],
+				'post_id'     => $first['post_id'],
+				'post_type'   => isset( $first['post_type'] ) ? (string) $first['post_type'] : '',
+				'source_type' => isset( $first['source_type'] ) ? (string) $first['source_type'] : 'post',
+				// Utdraget kommer fra den best rangerte biten, som har passert tilgangskontrollen i søket.
+				'excerpt'     => $this->excerpt( $first['content'], 220, $first['title'], isset( $first['chunk_index'] ) ? (int) $first['chunk_index'] : 0 ),
 			);
 			if ( $themes ) {
 				$stype = isset( $first['source_type'] ) ? $first['source_type'] : 'post';
@@ -509,6 +521,188 @@ class BBEE_Rest {
 		}
 
 		return array( implode( "\n\n---\n\n", $context_parts ), $sources );
+	}
+
+	/**
+	 * Kort utdrag i ren tekst.
+	 *
+	 * Indeksen lar første bit starte med tittelen og en bit midt i teksten starte midt i et ord.
+	 * Begge deler fjernes.
+	 *
+	 * @param string $text  Tekst fra indeksen.
+	 * @param int    $max   Maks tegn.
+	 * @param string $title Tittelen til kilden.
+	 * @param int    $index Nummeret på biten (0 = første).
+	 * @return string
+	 */
+	protected function excerpt( $text, $max, $title = '', $index = 0 ) {
+		$raw   = html_entity_decode( wp_strip_all_tags( (string) $text ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		$title = trim( preg_replace( '/\s+/u', ' ', html_entity_decode( (string) $title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) );
+
+		// Indeksteksten har felt som «Utgiver: Standard Norge». Behold beskrivelser, hopp over resten.
+		$keep = array();
+		foreach ( preg_split( '/\R/u', $raw ) as $line ) {
+			$line = trim( preg_replace( '/\s+/u', ' ', $line ) );
+			if ( '' === $line || ( '' !== $title && 0 === strcasecmp( $line, $title ) ) ) {
+				continue;
+			}
+			if ( preg_match( '/^(?:kort beskrivelse|beskrivelse(?: av pilot)?|sammendrag|ingress)\s*:\s*(.+)$/iu', $line, $m ) ) {
+				$keep[] = $m[1];
+			} elseif ( ! preg_match( '/^[\p{L}\p{N} \-\/()]{2,40}:\s*\S.{0,100}$/u', $line ) ) {
+				$keep[] = $line;
+			}
+		}
+		// Bare felt og ingen beskrivelse: ingen utdrag. Appen viser da bare tittel og merke.
+		$text = trim( implode( ' ', $keep ) );
+
+		if ( '' !== $title && 0 === mb_stripos( $text, $title ) ) {
+			$text = ltrim( mb_substr( $text, mb_strlen( $title ) ), ' .:–-' );
+		}
+		if ( $index > 0 && preg_match( '/^\S*\s+(.*)$/us', $text, $m ) ) {
+			// Hopp over det avkuttede første ordet.
+			$text = '…' . $m[1];
+		}
+		return $this->trim_text( $text, $max );
+	}
+
+	/**
+	 * Gruppene i «Relevante ressurser», i visningsrekkefølge.
+	 *
+	 * @return array key => etikett.
+	 */
+	protected function resource_kinds() {
+		return array(
+			'veiledninger'    => __( 'Veiledninger', 'bumblebee' ),
+			'standarder'      => __( 'Standarder', 'bumblebee' ),
+			'kunnskapskilder' => __( 'Andre kunnskapskilder', 'bumblebee' ),
+			'verktoy'         => __( 'Verktøy', 'bumblebee' ),
+			'begreper'        => __( 'Begreper', 'bumblebee' ),
+			'artikler'        => __( 'Artikler', 'bumblebee' ),
+			'pilotprosjekter' => __( 'Pilotprosjekter', 'bumblebee' ),
+			'arrangementer'   => __( 'Arrangementer', 'bumblebee' ),
+			'foretak'         => __( 'Foretak', 'bumblebee' ),
+			'temagrupper'     => __( 'Temagrupper', 'bumblebee' ),
+		);
+	}
+
+	/**
+	 * Sett gruppe (kind) og merke (badge) på hver kilde.
+	 *
+	 * Gruppen kommer fra innholdstypen, og for kunnskapskilder fra kildekategorien.
+	 * Merket «Betalt original» betyr at originalen krever betaling. Kortet på BIM Verdi er åpent.
+	 *
+	 * @param array $sources Kilder fra build_context().
+	 * @return array
+	 */
+	protected function describe_sources( $sources ) {
+		$ids = array();
+		foreach ( $sources as $src ) {
+			if ( ! empty( $src['post_id'] ) ) {
+				$ids[] = (int) $src['post_id'];
+			}
+		}
+		if ( ! empty( $ids ) ) {
+			// Én spørring for metadata til alle kildene.
+			update_meta_cache( 'post', array_values( array_unique( $ids ) ) );
+		}
+
+		foreach ( $sources as $i => $src ) {
+			list( $kind, $badge ) = $this->classify_source( $src );
+			$sources[ $i ]['kind']  = $kind;
+			$sources[ $i ]['badge'] = $badge;
+		}
+		return $sources;
+	}
+
+	/**
+	 * Gruppe og merke for én kilde.
+	 *
+	 * @param array $src Kilde.
+	 * @return array array( kind, badge ). Tom kind = vises ikke i ressursboksen.
+	 */
+	protected function classify_source( $src ) {
+		$type    = isset( $src['post_type'] ) ? (string) $src['post_type'] : '';
+		$post_id = isset( $src['post_id'] ) ? (int) $src['post_id'] : 0;
+
+		switch ( $type ) {
+			case 'kunnskapskilde':
+				$cats = ( $post_id && function_exists( 'bimverdi_get_kildekategorier' ) ) ? bimverdi_get_kildekategorier( $post_id ) : array();
+				if ( in_array( 'veiledning', $cats, true ) ) {
+					$kind  = 'veiledninger';
+					$badge = __( 'Veiledning', 'bumblebee' );
+				} elseif ( in_array( 'standard', $cats, true ) ) {
+					$kind  = 'standarder';
+					$badge = __( 'Standard', 'bumblebee' );
+				} else {
+					$kind  = 'kunnskapskilder';
+					$badge = __( 'Kunnskapskilde', 'bumblebee' );
+				}
+				$tilgang = $post_id ? (string) get_post_meta( $post_id, 'tilgang', true ) : '';
+				if ( in_array( $tilgang, array( 'betalt', 'abonnement' ), true ) ) {
+					$badge = __( 'Betalt original', 'bumblebee' );
+				}
+				return array( $kind, $badge );
+			case 'verktoy':
+				return array( 'verktoy', __( 'Verktøy', 'bumblebee' ) );
+			case 'bv_begrep':
+				// Et begrep som er en standard (NS 3451), står sammen med standardene.
+				$title = html_entity_decode( (string) $src['title'], ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+				if ( '' !== BBEE_Standards::designation_at_start( $title ) ) {
+					return array( 'standarder', __( 'Begrep', 'bumblebee' ) );
+				}
+				return array( 'begreper', __( 'Begrep', 'bumblebee' ) );
+			case 'artikkel':
+			case 'post':
+				return array( 'artikler', __( 'Artikkel', 'bumblebee' ) );
+			case 'bv_pilot_prosjekt':
+				return array( 'pilotprosjekter', __( 'Pilotprosjekt', 'bumblebee' ) );
+			case 'arrangement':
+				return array( 'arrangementer', __( 'Arrangement', 'bumblebee' ) );
+			case 'foretak':
+				return array( 'foretak', __( 'Foretak', 'bumblebee' ) );
+			case 'theme_group':
+				return array( 'temagrupper', __( 'Temagruppe', 'bumblebee' ) );
+			default:
+				// Vanlige sider (page) og crawlede adresser er navigasjon, ikke ressurser.
+				return array( '', __( 'Nettside', 'bumblebee' ) );
+		}
+	}
+
+	/**
+	 * «Relevante ressurser»: kildene modellen fikk, gruppert etter type.
+	 * Rekkefølgen i hver gruppe er rangeringen fra søket. Tomme grupper er ikke med.
+	 *
+	 * @param array $sources Kilder etter describe_sources().
+	 * @return array Liste med array( key, label, items ).
+	 */
+	protected function resource_groups( $sources ) {
+		$kinds  = $this->resource_kinds();
+		$groups = array();
+		foreach ( $sources as $src ) {
+			$kind = isset( $src['kind'] ) ? $src['kind'] : '';
+			if ( '' === $kind || ! isset( $kinds[ $kind ] ) || empty( $src['url'] ) ) {
+				continue;
+			}
+			$groups[ $kind ][] = array(
+				'n'     => (int) $src['n'],
+				'title' => html_entity_decode( (string) $src['title'], ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+				'url'   => (string) $src['url'],
+				'badge' => (string) $src['badge'],
+				'cited' => ! empty( $src['cited'] ),
+			);
+		}
+
+		$out = array();
+		foreach ( $kinds as $key => $label ) {
+			if ( ! empty( $groups[ $key ] ) ) {
+				$out[] = array(
+					'key'   => $key,
+					'label' => $label,
+					'items' => $groups[ $key ],
+				);
+			}
+		}
+		return $out;
 	}
 
 	/**
@@ -564,6 +758,7 @@ class BBEE_Rest {
 			. "Ellers: «anbefaler», «beskriver», «ifølge». Behold modalverbet fra kilden: «bør» er en anbefaling, "
 			. "også når spørsmålet sier «skal», og «skal» i en kilde blir «ifølge X skal», ikke «anbefaler».\n"
 			. "- Gjengi «må ikke» (forbud) og «trenger ikke» (ingen plikt) presist, slik kilden sier det.\n"
+			. "- Skriv navn på standarder slik kilden skriver dem, for eksempel «NS 3451:2022» eller «NS-EN 13501-1».\n"
 			. "- Ikke avslutt med hva kildene ikke sier. Nevn en mangel bare når den gjelder kjernen i spørsmålet.\n"
 			. "- Hvis kildene bare svarer delvis, si det kort i første setning, og svar med det kildene sier.\n"
 			. "- Hvis kildene ikke sier noe om temaet, skriv bare «Jeg fant ikke dekning for dette i kunnskapskildene.» uten henvisninger.";
