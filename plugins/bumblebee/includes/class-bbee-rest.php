@@ -612,6 +612,9 @@ class BBEE_Rest {
 			$names = function_exists( 'bimverdi_kildekategori_label' ) ? array_map( 'bimverdi_kildekategori_label', $cats ) : $cats;
 			return 'Kunnskapskilde (' . implode( ', ', $names ) . ')';
 		}
+		if ( 'arrangement' === $type ) {
+			return 'Arrangement' . $this->event_when( $post_id );
+		}
 		if ( isset( $labels[ $type ] ) ) {
 			return $labels[ $type ];
 		}
@@ -621,6 +624,45 @@ class BBEE_Rest {
 			return (string) $object->labels->singular_name;
 		}
 		return 'Nettside';
+	}
+
+	/**
+	 * Dato og status for et arrangement, for eksempel « (7. desember 2021, avholdt)».
+	 *
+	 * Datoen står i ACF-feltene arrangement_dato og slutt_dato (lagret som Ymd).
+	 * Uten dato: tom streng.
+	 *
+	 * @param int $post_id Arrangementet.
+	 * @return string
+	 */
+	protected function event_when( $post_id ) {
+		$start = $post_id ? $this->event_date( get_post_meta( $post_id, 'arrangement_dato', true ) ) : '';
+		if ( '' === $start ) {
+			return '';
+		}
+		$end   = $this->event_date( get_post_meta( $post_id, 'slutt_dato', true ) );
+		$last  = ( '' !== $end && $end > $start ) ? $end : $start;
+		$today = wp_date( 'Ymd' );
+		if ( $last < $today ) {
+			$status = 'avholdt';
+		} elseif ( $start > $today ) {
+			$status = 'kommende';
+		} else {
+			$status = 'i dag';
+		}
+		$ts = strtotime( substr( $start, 0, 4 ) . '-' . substr( $start, 4, 2 ) . '-' . substr( $start, 6, 2 ) . ' 12:00:00' );
+		return ' (' . wp_date( 'j. F Y', $ts ) . ', ' . $status . ')';
+	}
+
+	/**
+	 * Normaliser en dato fra ACF til Ymd. Godtar Ymd og Y-m-d.
+	 *
+	 * @param mixed $value Verdi fra databasen.
+	 * @return string Ymd, eller tom streng.
+	 */
+	protected function event_date( $value ) {
+		$digits = preg_replace( '/\D/', '', (string) $value );
+		return ( 8 === strlen( $digits ) ) ? substr( $digits, 0, 8 ) : '';
 	}
 
 	/**
@@ -819,6 +861,7 @@ class BBEE_Rest {
 			. $context
 			. "\n\n=====\n\nSPØRSMÅL: " . $message
 			. $tolket
+			. "\n\nDagens dato: " . wp_date( 'j. F Y' ) . '.'
 			. "\n\nSvar på norsk etter disse reglene:\n"
 			. "- Start med 2–4 setninger som svarer direkte: hovedregelen først, så unntak. Ta med de viktigste tallene og navnene fra kilden. "
 			. "Legg bare til detaljer som tilfører noe nytt. Vanligvis under 150 ord.\n"
@@ -838,6 +881,9 @@ class BBEE_Rest {
 			. "Lov ikke effekter som kilden ikke har målt eller dokumentert.\n"
 			. "- Når du skriver at et verktøy kan gjøre noe, må kilden knytte akkurat det verktøyet til akkurat den funksjonen, og til standarden når spørsmålet eller samtalen gjelder en bestemt standard. "
 			. "Ellers: si hva kilden viser, og at den ikke bekrefter resten. Dette gjelder også i oppfølgingsspørsmål.\n"
+			. "- Et arrangement er kommende bare når Type-linjen sier «kommende». Et avholdt arrangement er ikke kommende. "
+			. "Anbefal ikke påmelding til det. Nevn det bare hvis det svarer på spørsmålet, og si at det er avholdt. "
+			. "Hvis ingen kilder viser et kommende arrangement, si det.\n"
 			. "- Skriv navn på standarder slik kilden skriver dem, for eksempel «NS 3451:2022» eller «NS-EN 13501-1».\n"
 			. "- Ikke avslutt med hva kildene ikke sier. Nevn en mangel bare når den gjelder kjernen i spørsmålet.\n"
 			. "- Hvis kildene bare svarer delvis, si det kort i første setning, og svar med det kildene sier.\n"
