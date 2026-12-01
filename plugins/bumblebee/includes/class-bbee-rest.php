@@ -474,7 +474,16 @@ class BBEE_Rest {
 			}
 		}
 
-		// 2) Nummerer gruppene og sett sammen teksten.
+		// 2) Nummerer gruppene og sett sammen teksten. Metadata til kildetypen hentes i én spørring.
+		$ids = array();
+		foreach ( $groups as $group ) {
+			if ( ! empty( $group['first']['post_id'] ) ) {
+				$ids[] = (int) $group['first']['post_id'];
+			}
+		}
+		if ( ! empty( $ids ) ) {
+			update_meta_cache( 'post', array_values( array_unique( $ids ) ) );
+		}
 		$context_parts = array();
 		$sources       = array();
 		$n             = 0;
@@ -497,7 +506,7 @@ class BBEE_Rest {
 				$prev = $idx;
 			}
 
-			$context_parts[] = sprintf( "[%d] Tittel: %s\nURL: %s\nUtdrag:\n%s", $n, $first['title'], $first['url'], $text );
+			$context_parts[] = sprintf( "[%d] Tittel: %s\nType: %s\nURL: %s\nUtdrag:\n%s", $n, $first['title'], $this->context_type( $first ), $first['url'], $text );
 
 			$source = array(
 				'n'           => $n,
@@ -565,6 +574,53 @@ class BBEE_Rest {
 			$text = '…' . $m[1];
 		}
 		return $this->trim_text( $text, $max );
+	}
+
+	/**
+	 * Kildetypen modellen ser i konteksten, for eksempel «Pilotprosjekt» eller
+	 * «Kunnskapskilde (Forskrift (norsk lov))». Typen hjelper modellen å skille et krav
+	 * i en forskrift fra en metode, en anbefaling eller et forslag.
+	 *
+	 * @param array $row Første treff for kilden.
+	 * @return string
+	 */
+	protected function context_type( $row ) {
+		$stype = isset( $row['source_type'] ) ? (string) $row['source_type'] : 'post';
+		if ( 'pdf' === $stype ) {
+			return 'PDF';
+		}
+		if ( 'post' !== $stype && 'kilde' !== $stype ) {
+			return 'Nettside';
+		}
+		$type    = isset( $row['post_type'] ) ? (string) $row['post_type'] : '';
+		$post_id = isset( $row['post_id'] ) ? (int) $row['post_id'] : 0;
+		$labels  = array(
+			'verktoy'           => 'Verktøyprofil',
+			'bv_begrep'         => 'Begrep',
+			'artikkel'          => 'Artikkel',
+			'post'              => 'Artikkel',
+			'bv_pilot_prosjekt' => 'Pilotprosjekt',
+			'arrangement'       => 'Arrangement',
+			'foretak'           => 'Foretak',
+			'theme_group'       => 'Temagruppe',
+		);
+		if ( 'kunnskapskilde' === $type ) {
+			$cats = ( $post_id && function_exists( 'bimverdi_get_kildekategorier' ) ) ? bimverdi_get_kildekategorier( $post_id ) : array();
+			if ( empty( $cats ) ) {
+				return 'Kunnskapskilde';
+			}
+			$names = function_exists( 'bimverdi_kildekategori_label' ) ? array_map( 'bimverdi_kildekategori_label', $cats ) : $cats;
+			return 'Kunnskapskilde (' . implode( ', ', $names ) . ')';
+		}
+		if ( isset( $labels[ $type ] ) ) {
+			return $labels[ $type ];
+		}
+		// Andre innholdstyper som er lagt til i innstillingene: bruk navnet typen er registrert med.
+		$object = '' !== $type ? get_post_type_object( $type ) : null;
+		if ( $object && ! empty( $object->labels->singular_name ) ) {
+			return (string) $object->labels->singular_name;
+		}
+		return 'Nettside';
 	}
 
 	/**
@@ -771,6 +827,17 @@ class BBEE_Rest {
 			. "Ellers: «anbefaler», «beskriver», «ifølge». Behold modalverbet fra kilden: «bør» er en anbefaling, "
 			. "også når spørsmålet sier «skal», og «skal» i en kilde blir «ifølge X skal», ikke «anbefaler».\n"
 			. "- Gjengi «må ikke» (forbud) og «trenger ikke» (ingen plikt) presist, slik kilden sier det.\n"
+			. "- Et krav i lov eller forskrift trenger et utdrag fra loven eller forskriften, eller fra en veileder som gjengir paragrafen. "
+			. "Si hvilke bygg og tiltak kravet gjelder, og hva kravet omfatter (for eksempel moduler eller bygningsdeler), slik kilden sier det. "
+			. "Hvis utdragene ikke viser omfanget, si det i én setning.\n"
+			. "- Et høringsnotat, en utredning eller et forslag er kilde for hva som gjelder i dag bare når teksten sier uttrykkelig at det gjelder i dag. "
+			. "Det de foreslår, er forslag. Si det.\n"
+			. "- Når forskriften viser til en standard, kall bare det påkrevd som et utdrag sier er påkrevd. Andre deler av standarden og andre standarder er ikke påkrevd uten slikt belegg.\n"
+			. "- En kilde av typen Pilotprosjekt beskriver et prosjekt og løsningen det foreslår eller prøver ut. Skriv «piloten foreslår» eller «piloten prøver ut». "
+			. "Skriv ikke at løsningen finnes, tilbys eller kan tas i bruk, med mindre kilden sier at den er ferdig eller i bruk. "
+			. "Lov ikke effekter som kilden ikke har målt eller dokumentert.\n"
+			. "- Når du skriver at et verktøy kan gjøre noe, må kilden knytte akkurat det verktøyet til akkurat den funksjonen, og til standarden når spørsmålet eller samtalen gjelder en bestemt standard. "
+			. "Ellers: si hva kilden viser, og at den ikke bekrefter resten. Dette gjelder også i oppfølgingsspørsmål.\n"
 			. "- Skriv navn på standarder slik kilden skriver dem, for eksempel «NS 3451:2022» eller «NS-EN 13501-1».\n"
 			. "- Ikke avslutt med hva kildene ikke sier. Nevn en mangel bare når den gjelder kjernen i spørsmålet.\n"
 			. "- Hvis kildene bare svarer delvis, si det kort i første setning, og svar med det kildene sier.\n"
