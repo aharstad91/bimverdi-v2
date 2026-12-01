@@ -981,12 +981,28 @@ class BBEE_Rest {
 			$role    = ( 'assistant' === $m['role'] ) ? 'assistant' : 'user';
 			// Grense per melding, så åtte lange meldinger ikke sprenger konteksten til svarmodellen.
 			$content = $this->trim_text( sanitize_textarea_field( (string) $m['content'] ), 6000 );
+			if ( 'assistant' === $role ) {
+				// Kildetallene i et tidligere svar viser til kildelisten den gangen. Hvert svar nummererer
+				// kildene på nytt, så et gammelt [1] kan peke på en annen kilde nå. Fjern dem.
+				$content = $this->strip_citations( $content );
+			}
 			if ( '' === trim( $content ) ) {
 				continue;
 			}
 			$out[] = array( 'role' => $role, 'content' => $content );
 		}
 		return $out;
+	}
+
+	/**
+	 * Fjern kildetall som [3] og [3, 4] fra en tekst. Lenker i markdown, [tekst](url), blir stående.
+	 *
+	 * @param string $text Tekst.
+	 * @return string
+	 */
+	protected function strip_citations( $text ) {
+		$text = preg_replace( '/[ \t]*\[\d+(?:\s*,\s*\d+)*\](?!\()/u', '', (string) $text );
+		return (string) $text;
 	}
 
 	/**
