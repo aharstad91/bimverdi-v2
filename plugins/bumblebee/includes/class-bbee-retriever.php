@@ -90,14 +90,15 @@ class BBEE_Retriever {
 		// Med faste plasser må hele listen rangeres før vi velger. Ellers kan
 		// omrangeringen kutte bort egne sider som skal ha en fast plass.
 		$plasser = $this->faste_plasser( $limit );
+		$forst   = $this->er_verktoysporsmal( $query ) ? 'verktoy' : '';
 		if ( $plasser > 0 ) {
-			$results = $this->velg_med_faste_plasser( $results, $pool, $plasser );
+			$results = $this->velg_med_faste_plasser( $results, $pool, $plasser, $forst );
 		}
 		if ( $reranker->is_active() && count( $results ) > 1 ) {
 			$results = $reranker->rerank( $query, $results, $plasser > 0 ? count( $results ) : $limit );
 		}
 		$results = $plasser > 0
-			? $this->velg_med_faste_plasser( $results, $limit, $plasser )
+			? $this->velg_med_faste_plasser( $results, $limit, $plasser, $forst )
 			: array_slice( $results, 0, $limit );
 		$this->last_timing['totalt_ms'] = (int) round( ( microtime( true ) - $t0 ) * 1000 );
 		return $results;
@@ -270,16 +271,33 @@ class BBEE_Retriever {
 	 * Uten dette fortrengte hentet tekst verktøyprofilene i LCA-svaret: alle ti
 	 * treffene kom fra eksterne nettsteder (test 01.12.2026).
 	 *
-	 * @param array $results Treff i rangert rekkefølge.
-	 * @param int   $limit   Antall treff.
-	 * @param int   $plasser Faste plasser for egne sider.
+	 * Når spørsmålet gjelder verktøy, får verktøyprofilene de faste plassene
+	 * først. Ellers tok foretak og artikler plassene, og bare én profil kom med.
+	 *
+	 * @param array  $results Treff i rangert rekkefølge.
+	 * @param int    $limit   Antall treff.
+	 * @param int    $plasser Faste plasser for egne sider.
+	 * @param string $forst   Innholdstype som får de faste plassene først, eller ''.
 	 * @return array
 	 */
-	protected function velg_med_faste_plasser( $results, $limit, $plasser ) {
+	protected function velg_med_faste_plasser( $results, $limit, $plasser, $forst = '' ) {
 		$results = array_values( $results );
 		$valgt   = array();
 		$sider   = array();
-		foreach ( $results as $i => $r ) {
+		$rekke   = array_keys( $results );
+		if ( '' !== $forst ) {
+			// Stabil sortering: typen først, ellers rangeringen.
+			usort(
+				$rekke,
+				function ( $a, $b ) use ( $results, $forst ) {
+					$fa = $forst === $results[ $a ]['post_type'] ? 0 : 1;
+					$fb = $forst === $results[ $b ]['post_type'] ? 0 : 1;
+					return ( $fa <=> $fb ) ?: ( $a <=> $b );
+				}
+			);
+		}
+		foreach ( $rekke as $i ) {
+			$r = $results[ $i ];
 			if ( count( $sider ) >= $plasser ) {
 				break;
 			}
@@ -425,11 +443,18 @@ class BBEE_Retriever {
 	 * @return array post_type => maks antall treff.
 	 */
 	protected function type_caps( $query ) {
-		$caps = array( 'verktoy' => 2 );
-		if ( preg_match( '/verktøy|verktoy|programvare|software|applikasjon|\bapp\b|\bapper\b|plugin|\btools?\b/iu', (string) $query ) ) {
-			$caps = array();
-		}
+		$caps = $this->er_verktoysporsmal( $query ) ? array() : array( 'verktoy' => 2 );
 		return (array) apply_filters( 'bbee_type_caps', $caps, $query );
+	}
+
+	/**
+	 * Gjelder spørsmålet verktøy eller programvare?
+	 *
+	 * @param string $query Spørsmål.
+	 * @return bool
+	 */
+	protected function er_verktoysporsmal( $query ) {
+		return (bool) preg_match( '/verktøy|verktoy|programvare|software|applikasjon|\bapp\b|\bapper\b|plugin|\btools?\b/iu', (string) $query );
 	}
 
 	/**
