@@ -62,11 +62,11 @@ class BBEE_Plugin {
 			'max_sources'     => 6,
 
 			// Tekst hentet fra eksterne nettsteder (sider bak kunnskapskilder og crawlede
-			// adresser). På: Bumblebee søker i teksten bak kildene, som ByggChat
-			// (beslutning 02.12.2026). Nettsteder som har lagret innstillingen, beholder
-			// den lagrede verdien. Slå den på med
+			// adresser). Standard er av, så en oppgradering ikke endrer et nettsted uten
+			// at noen bestemmer det. Beslutning 02.12.2026: Bumblebee skal søke i teksten
+			// bak kildene, som ByggChat. Slå den på per nettsted med
 			// «wp option patch update bbee_settings bruk_hentet_tekst 1».
-			'bruk_hentet_tekst' => true,
+			'bruk_hentet_tekst' => false,
 
 			// Plasser i kildelisten som holdes av til egne sider på bimverdi.no (verktøy,
 			// piloter, arrangementer, foretak, artikler) når hentet tekst er på. Ellers
