@@ -91,9 +91,9 @@ class BBEE_Retriever {
 		// omrangeringen kutte bort egne sider som skal ha en fast plass.
 		$plasser = $this->faste_plasser( $limit );
 		$forst   = $this->er_verktoysporsmal( $query ) ? 'verktoy' : '';
-		if ( $plasser > 0 ) {
-			$results = $this->velg_med_faste_plasser( $results, $pool, $plasser, $forst );
-		}
+		$results = $plasser > 0
+			? $this->velg_med_faste_plasser( $results, $pool, $plasser, $forst )
+			: array_slice( $results, 0, $pool );
 		if ( $reranker->is_active() && count( $results ) > 1 ) {
 			$results = $reranker->rerank( $query, $results, $plasser > 0 ? count( $results ) : $limit );
 		}
@@ -123,9 +123,10 @@ class BBEE_Retriever {
 
 	/**
 	 * Skal søket bruke tekst hentet fra eksterne nettsteder?
-	 * Standard er nei: Bumblebee svarer bare fra innhold på bimverdi.no
-	 * (beslutning Bård og Andreas 19.11.2026). Teksten blir liggende i
-	 * indeksen, så valget kan snus uten ny henting.
+	 * Standard er nei (beslutning 19.11.2026). Andreas besluttet 02.12.2026
+	 * at Bumblebee skal søke i teksten, som ByggChat. Innstillingen slås på
+	 * per nettsted. Teksten blir liggende i indeksen, så valget kan snus uten
+	 * ny henting.
 	 *
 	 * @return bool
 	 */
@@ -136,64 +137,62 @@ class BBEE_Retriever {
 
 	/**
 	 * Utvalget som kandidatsøkene bruker nå: null (følger innstillingen) eller
-	 * «interne» (bare innhold på bimverdi.no). Settes bare av kandidater().
+	 * «egne» (bare egne sider, se er_egen_side()). Settes bare av kandidater().
 	 *
 	 * @var string|null
 	 */
 	protected $utvalg = null;
 
 	/**
-	 * Søker vi bare i innhold på bimverdi.no nå?
-	 *
-	 * @return bool
-	 */
-	protected function bare_interne() {
-		return ! self::bruk_hentet_tekst() || 'interne' === $this->utvalg;
-	}
-
-	/**
-	 * SQL-tillegg som utelater hentet tekst når den er slått av, eller når
-	 * kandidatsøket gjelder bare innhold på bimverdi.no.
+	 * SQL-tillegg for utvalget. Med hentet tekst av utelates den. I søket etter
+	 * egne sider utelates også sammendrag av kunnskapskilder.
 	 *
 	 * @return string
 	 */
 	protected function source_sql() {
-		if ( ! $this->bare_interne() ) {
-			return '';
+		$sql = '';
+		if ( ! self::bruk_hentet_tekst() || 'egne' === $this->utvalg ) {
+			$sql .= " AND source_type NOT IN ('" . implode( "','", self::HENTET_TEKST_TYPER ) . "')";
 		}
-		return " AND source_type NOT IN ('" . implode( "','", self::HENTET_TEKST_TYPER ) . "')";
+		if ( 'egne' === $this->utvalg ) {
+			$sql .= " AND post_type <> '" . esc_sql( BBEE_Indexer::KILDE_POST_TYPE ) . "'";
+		}
+		return $sql;
 	}
 
 	/**
 	 * Bit-ID-er som meningssøket kan bruke, eller null for alle.
-	 * Hentes én gang per forespørsel.
+	 * Hentes én gang per forespørsel og utvalg.
 	 *
 	 * @return array|null chunk_id => true
 	 */
 	protected function allowed_chunk_ids() {
-		if ( ! $this->bare_interne() ) {
+		$sql = $this->source_sql();
+		if ( '' === $sql ) {
 			return null;
 		}
-		if ( null === $this->allowed_ids ) {
+		if ( ! isset( $this->allowed_ids[ $sql ] ) ) {
 			global $wpdb;
 			$table = BBEE_Indexer::table_name();
 			// phpcs:ignore WordPress.DB.PreparedSQL, WordPress.DB.DirectDatabaseQuery
-			$ids               = $wpdb->get_col( "SELECT id FROM {$table} WHERE 1=1{$this->source_sql()}" );
-			$this->allowed_ids = array_fill_keys( array_map( 'intval', (array) $ids ), true );
+			$ids                       = $wpdb->get_col( "SELECT id FROM {$table} WHERE 1=1{$sql}" );
+			$this->allowed_ids[ $sql ] = array_fill_keys( array_map( 'intval', (array) $ids ), true );
 		}
-		return $this->allowed_ids;
+		return $this->allowed_ids[ $sql ];
 	}
 
 	/**
-	 * @var array|null
+	 * @var array SQL-tillegg => (chunk_id => true)
 	 */
-	protected $allowed_ids = null;
+	protected $allowed_ids = array();
 
 	/**
 	 * Kjør et kandidatsøk. Med hentet tekst på kjører vi søket to ganger: over
-	 * hele indeksen og over innholdet på bimverdi.no alene. Hentet tekst er
-	 * over 80 % av bitene. Uten det andre søket kan alle kandidatene komme fra
-	 * eksterne nettsteder, og da kan ingen egen side få en fast plass.
+	 * hele indeksen og over egne sider alene. Hentet tekst er over 80 % av
+	 * bitene. Uten det andre søket kan alle kandidatene komme fra eksterne
+	 * nettsteder, og da kan ingen egen side få en fast plass. Det andre søket
+	 * bruker samme definisjon som de faste plassene. Ellers kan sammendrag av
+	 * kunnskapskilder fylle listen og skyve verktøyprofilene ut.
 	 *
 	 * Poengene i de to listene er av samme slag (cosinus eller fulltekst for
 	 * samme spørsmål), så listene kan slås sammen og sorteres.
@@ -203,16 +202,18 @@ class BBEE_Retriever {
 	 */
 	protected function kandidater( $sok ) {
 		$alle = (array) $sok();
-		if ( self::bruk_hentet_tekst() ) {
-			$this->utvalg = 'interne';
-			try {
-				$interne = (array) $sok();
-			} finally {
-				$this->utvalg = null;
-			}
-			$alle = array_merge( $alle, $interne );
+		if ( ! self::bruk_hentet_tekst() ) {
+			// Som før: én liste, i rekkefølgen søket ga.
+			return $alle;
 		}
-		$out = array();
+		$this->utvalg = 'egne';
+		try {
+			$egne = (array) $sok();
+		} finally {
+			$this->utvalg = null;
+		}
+		$alle = array_merge( $alle, $egne );
+		$out  = array();
 		foreach ( $alle as $r ) {
 			if ( ! isset( $out[ $r['id'] ] ) ) {
 				$out[ $r['id'] ] = $r;
@@ -404,8 +405,10 @@ class BBEE_Retriever {
 				continue;
 			}
 			$i        = (int) $h['chunk_index'];
-			$where[]  = '(post_id = %d AND url = %s AND chunk_index BETWEEN %d AND %d)';
+			// Samme kildetype: en hentet bit skal aldri følge med som nabo til et sammendrag.
+			$where[]  = '(post_id = %d AND source_type = %s AND url = %s AND chunk_index BETWEEN %d AND %d)';
 			$params[] = (int) $h['post_id'];
+			$params[] = isset( $h['source_type'] ) ? (string) $h['source_type'] : 'post';
 			$params[] = (string) $h['url'];
 			$params[] = $i - $radius;
 			$params[] = $i + $radius;
