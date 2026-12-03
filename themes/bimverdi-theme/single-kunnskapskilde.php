@@ -37,6 +37,8 @@ $anbefalte_standarder = get_field('anbefalte_standarder');
 $tilgang = get_field('tilgang');
 $registrert_av = get_field('registrert_av');
 $tilknyttet_bedrift = get_field('tilknyttet_bedrift');
+// Kilde-partner (Bård 03.12.2026): foretaket som har samlet kilden, og lenke til samlingen.
+$kildepartner = function_exists('bimverdi_get_kildepartner') ? bimverdi_get_kildepartner(get_the_ID()) : null;
 
 // Get taxonomy terms
 $temagruppe_terms = wp_get_post_terms(get_the_ID(), 'temagruppe');
@@ -205,6 +207,35 @@ $kilde_created = get_the_date('d.m.Y');
                         <div class="grid grid-cols-2 py-6 gap-4">
                             <dt class="text-sm text-[#57534E]">Utgiver</dt>
                             <dd class="text-sm text-[#111827]"><?php echo esc_html($utgiver); ?></dd>
+                        </div>
+                        <?php endif; ?>
+
+                        <!-- Kilde-partner -->
+                        <?php if ($kildepartner): ?>
+                        <div class="grid grid-cols-2 py-6 gap-4">
+                            <dt class="text-sm text-[#57534E]">Kilde-partner</dt>
+                            <dd class="text-sm text-[#111827] space-y-1">
+                                <?php if ($kildepartner['navn']): ?>
+                                <div>
+                                    <?php if ($kildepartner['lenke']): ?>
+                                    <a href="<?php echo esc_url($kildepartner['lenke']); ?>" class="text-[#111827] hover:underline"><?php echo esc_html($kildepartner['navn']); ?></a>
+                                    <?php else: ?>
+                                    <?php echo esc_html($kildepartner['navn']); ?>
+                                    <?php endif; ?>
+                                </div>
+                                <?php endif; ?>
+                                <?php if ($kildepartner['url']): ?>
+                                <div>
+                                    <a href="<?php echo esc_url($kildepartner['url']); ?>"
+                                       target="_blank"
+                                       rel="noopener"
+                                       class="text-[#111827] hover:underline inline-flex items-center gap-1">
+                                        Se partnerens samling
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-[#57534E]" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                                    </a>
+                                </div>
+                                <?php endif; ?>
+                            </dd>
                         </div>
                         <?php endif; ?>
 
