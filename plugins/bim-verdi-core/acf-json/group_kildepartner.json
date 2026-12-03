@@ -1,0 +1,69 @@
+{
+    "key": "group_kildepartner",
+    "title": "Kildepartner",
+    "fields": [
+        {
+            "key": "field_kildepartner_foretak",
+            "label": "Kilde-partner",
+            "name": "kilde_partner",
+            "aria-label": "",
+            "type": "post_object",
+            "instructions": "Foretaket som har samlet eller kuratert kilden. Velg blant registrerte foretak.",
+            "required": 0,
+            "conditional_logic": false,
+            "wrapper": {
+                "width": "",
+                "class": "",
+                "id": ""
+            },
+            "post_type": [
+                "foretak"
+            ],
+            "post_status": "",
+            "taxonomy": "",
+            "return_format": "id",
+            "multiple": 0,
+            "allow_null": 1,
+            "ui": 1,
+            "bidirectional": 0,
+            "bidirectional_target": []
+        },
+        {
+            "key": "field_kildepartner_url",
+            "label": "Kildepartner-URL",
+            "name": "kildepartner_url",
+            "aria-label": "",
+            "type": "url",
+            "instructions": "Lenke til kildepartnerens samling eller oversikt der kilden er hentet fra.",
+            "required": 0,
+            "conditional_logic": false,
+            "wrapper": {
+                "width": "",
+                "class": "",
+                "id": ""
+            },
+            "default_value": "",
+            "placeholder": ""
+        }
+    ],
+    "location": [
+        [
+            {
+                "param": "post_type",
+                "operator": "==",
+                "value": "kunnskapskilde"
+            }
+        ]
+    ],
+    "menu_order": 20,
+    "position": "normal",
+    "style": "default",
+    "label_placement": "top",
+    "instruction_placement": "label",
+    "hide_on_screen": "",
+    "active": true,
+    "description": "Kildepartner for kunnskapskilder (lagt til 2026-12-03)",
+    "show_in_rest": 1,
+    "display_title": "",
+    "modified": 1796289440
+}

@@ -169,6 +169,111 @@ function bimverdi_maskinell_bruk_valg() {
 }
 
 /**
+ * Kilde-partner (Bård 03.12.2026): foretaket som har samlet eller kuratert kilden,
+ * og lenke til partnerens samling. ACF-felt i plugins/bim-verdi-core/acf-json/group_kildepartner.json:
+ * kilde_partner (field_kildepartner_foretak) og kildepartner_url (field_kildepartner_url).
+ */
+
+/**
+ * Publiserte foretak som kan velges som kilde-partner: [ID => visningsnavn].
+ * Like navn får « (#ID)» bak, så hvert valg i søkelisten er unikt.
+ *
+ * @param int $behold_id Foretak som skal være med selv om det ikke er publisert (gjeldende valg).
+ */
+function bimverdi_kildepartner_foretak_valg($behold_id = 0) {
+    static $publiserte = null;
+    if ($publiserte === null) {
+        $publiserte = get_posts([
+            'post_type'      => 'foretak',
+            'post_status'    => 'publish',
+            'posts_per_page' => -1,
+            'orderby'        => 'title',
+            'order'          => 'ASC',
+            'fields'         => 'ids',
+            'no_found_rows'  => true,
+        ]);
+    }
+    $ids = $publiserte;
+    $behold_id = absint($behold_id);
+    if ($behold_id && !in_array($behold_id, $ids, true) && get_post_type($behold_id) === 'foretak') {
+        $ids[] = $behold_id;
+    }
+
+    $navn = [];
+    foreach ($ids as $id) {
+        $navn[$id] = trim(wp_strip_all_tags(get_the_title($id)));
+    }
+    $antall = array_count_values(array_map('mb_strtolower', $navn));
+    $valg = [];
+    foreach ($navn as $id => $tittel) {
+        $valg[$id] = ($antall[mb_strtolower($tittel)] ?? 0) > 1 ? $tittel . ' (#' . $id . ')' : $tittel;
+    }
+    return $valg;
+}
+
+/**
+ * Finn foretaket brukeren valgte som kilde-partner.
+ * Skjemaet sender både skjult ID (satt av søkelisten) og navnet i søkefeltet.
+ * Navnet avgjør: tomt felt betyr ingen partner. Uten JavaScript slås navnet opp i listen.
+ *
+ * @return int|false Foretaks-ID, 0 for ingen partner, false hvis navnet ikke finnes.
+ */
+function bimverdi_kildepartner_finn($id, $navn, $behold_id = 0) {
+    $navn = trim((string) $navn);
+    if ($navn === '') {
+        return 0;
+    }
+    $valg = bimverdi_kildepartner_foretak_valg($behold_id);
+    $id   = absint($id);
+    if ($id && isset($valg[$id]) && mb_strtolower($valg[$id]) === mb_strtolower($navn)) {
+        return $id;
+    }
+    foreach ($valg as $valg_id => $etikett) {
+        if (mb_strtolower($etikett) === mb_strtolower($navn)) {
+            return (int) $valg_id;
+        }
+    }
+    return false;
+}
+
+/**
+ * Kilde-partner for visning: ['id', 'navn', 'lenke' (tom hvis foretaket ikke er publisert), 'url'].
+ * Returnerer null når verken partner eller URL er satt.
+ */
+function bimverdi_get_kildepartner($post_id = null) {
+    $post_id = $post_id ?: get_the_ID();
+    $id  = absint(get_post_meta($post_id, 'kilde_partner', true));
+    $url = (string) get_post_meta($post_id, 'kildepartner_url', true);
+    if ($id && get_post_type($id) !== 'foretak') {
+        $id = 0;
+    }
+    if (!$id && $url === '') {
+        return null;
+    }
+    return [
+        'id'    => $id,
+        'navn'  => $id ? get_the_title($id) : '',
+        'lenke' => ($id && get_post_status($id) === 'publish') ? get_permalink($id) : '',
+        'url'   => $url,
+    ];
+}
+
+/**
+ * Gyldig kildepartner-URL: tom, eller http(s)-adresse. Returnerer renset URL, eller false ved ugyldig verdi.
+ */
+function bimverdi_kildepartner_rens_url($raa) {
+    $raa = trim((string) $raa);
+    if ($raa === '') {
+        return '';
+    }
+    $url = esc_url_raw($raa, ['http', 'https']);
+    if ($url === '' || !filter_var($url, FILTER_VALIDATE_URL) || !in_array(wp_parse_url($url, PHP_URL_SCHEME), ['http', 'https'], true)) {
+        return false;
+    }
+    return $url;
+}
+
+/**
  * Handle kunnskapskilde registration/edit form submission
  *
  * Prioritet 20: taksonomien «temagruppe» og posttypen registreres av bim-verdi-core
@@ -300,6 +405,28 @@ add_action('init', function () {
         exit;
     }
 
+    // Kilde-partner og kildepartner-URL (valgfrie). Bare når feltene finnes i skjemaet.
+    $har_kildepartner_felt = isset($_POST['kilde_partner_navn']) || isset($_POST['kildepartner_url']);
+    $kilde_partner_id = 0;
+    $kildepartner_url = '';
+    if ($har_kildepartner_felt) {
+        $gjeldende_partner = $is_edit ? absint(get_post_meta($kunnskapskilde_id, 'kilde_partner', true)) : 0;
+        $kilde_partner_id = bimverdi_kildepartner_finn(
+            $_POST['kilde_partner'] ?? 0,
+            sanitize_text_field(wp_unslash($_POST['kilde_partner_navn'] ?? '')),
+            $gjeldende_partner
+        );
+        if ($kilde_partner_id === false) {
+            wp_redirect(add_query_arg('bv_error', 'kildepartner_ukjent', $redirect_error));
+            exit;
+        }
+        $kildepartner_url = bimverdi_kildepartner_rens_url(wp_unslash($_POST['kildepartner_url'] ?? ''));
+        if ($kildepartner_url === false) {
+            wp_redirect(add_query_arg('bv_error', 'kildepartner_url', $redirect_error));
+            exit;
+        }
+    }
+
     $allowed_spraak = ['norsk', 'engelsk', 'svensk', 'dansk', 'flerspraklig', 'annet'];
     if ($spraak && !in_array($spraak, $allowed_spraak)) {
         $spraak = '';
@@ -423,6 +550,11 @@ add_action('init', function () {
         // Utgivers kontaktinfo (Bård 06.11.2026). Bare når feltene finnes i skjemaet.
         if (isset($_POST['utgiver_kontaktperson'])) update_field('utgiver_kontaktperson', $utgiver_kontaktperson, $post_id);
         if (isset($_POST['utgiver_epost'])) update_field('utgiver_epost', $utgiver_epost, $post_id);
+        // Kilde-partner (Bård 03.12.2026). Lagres mot feltnøklene. Tomt felt fjerner verdien ved redigering.
+        if ($har_kildepartner_felt && ($is_edit || $kilde_partner_id || $kildepartner_url !== '')) {
+            update_field('field_kildepartner_foretak', $kilde_partner_id ?: '', $post_id);
+            update_field('field_kildepartner_url', $kildepartner_url, $post_id);
+        }
         if ($spraak) update_field('spraak', $spraak, $post_id);
         update_field('versjon', $versjon, $post_id);
         if ($utgivelsesaar) update_field('utgivelsesaar', $utgivelsesaar, $post_id);

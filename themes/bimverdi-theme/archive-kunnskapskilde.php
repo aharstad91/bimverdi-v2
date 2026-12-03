@@ -32,6 +32,10 @@ $kildetype = isset($_GET['kildetype']) && is_array($_GET['kildetype'])
 $geo_filter = isset($_GET['geo']) && is_array($_GET['geo'])
     ? array_map('sanitize_text_field', $_GET['geo'])
     : array();
+// Kilde-partner filtreres også bare i nettleseren (data-kildepartner på kortene).
+$kildepartner_filter = isset($_GET['kildepartner']) && is_array($_GET['kildepartner'])
+    ? array_map('absint', $_GET['kildepartner'])
+    : array();
 // Gamle lenker (?kategori=standard) peker nå på samme kilde-kategori.
 foreach ($kategori as $gammel_kategori) {
     $ny = bimverdi_kategori_slug_til_kildekategori($gammel_kategori);
@@ -107,9 +111,14 @@ foreach (array_keys($temagruppe_options) as $slug) {
 
 $kildetype_counts = array_fill_keys(array_keys($kildetype_options), 0);
 $geo_counts = array();
+$kildepartner_counts = array();
 foreach (get_posts(['post_type' => 'kunnskapskilde', 'post_status' => 'publish', 'posts_per_page' => -1, 'fields' => 'ids']) as $kilde_id_telling) {
     foreach (bimverdi_get_kildekategorier($kilde_id_telling) as $kildekategori_slug) {
         $kildetype_counts[$kildekategori_slug]++;
+    }
+    $kildepartner_telling = absint(get_post_meta($kilde_id_telling, 'kilde_partner', true));
+    if ($kildepartner_telling && get_post_type($kildepartner_telling) === 'foretak') {
+        $kildepartner_counts[$kildepartner_telling] = ($kildepartner_counts[$kildepartner_telling] ?? 0) + 1;
     }
     foreach (bimverdi_geo_filter_tokens(bimverdi_geo_get($kilde_id_telling)) as $geo_token) {
         $geo_counts[$geo_token] = ($geo_counts[$geo_token] ?? 0) + 1;
@@ -128,6 +137,13 @@ foreach (bimverdi_geo_gyldighet_valg() as $geo_slug => $geo_label) {
         }
     }
 }
+
+// Kilde-partner-filter: bare foretak som er partner for minst én publisert kilde.
+$kildepartner_options = array();
+foreach (array_keys($kildepartner_counts) as $kildepartner_id) {
+    $kildepartner_options[$kildepartner_id] = get_the_title($kildepartner_id);
+}
+asort($kildepartner_options, SORT_NATURAL | SORT_FLAG_CASE);
 
 ?>
 
@@ -177,6 +193,17 @@ foreach (bimverdi_geo_gyldighet_valg() as $geo_slug => $geo_label) {
                 'filter_class' => 'filter-geo',
             ],
         ];
+        // Vises bare når minst én publisert kilde har kilde-partner.
+        if (!empty($kildepartner_options)) {
+            $dropdowns[] = [
+                'name'         => 'kildepartner[]',
+                'label'        => 'Kilde-partner',
+                'options'      => $kildepartner_options,
+                'selected'     => $kildepartner_filter,
+                'counts'       => $kildepartner_counts,
+                'filter_class' => 'filter-kildepartner',
+            ];
+        }
 
         bimverdi_filter_bar([
             'form_id'            => 'kunnskapskilde-filter-form',
@@ -223,6 +250,7 @@ foreach (bimverdi_geo_gyldighet_valg() as $geo_slug => $geo_label) {
                 'geo_tokens'       => bimverdi_geo_filter_tokens($geo_val),
                 'geo_fylker'       => array_filter(array_map('bimverdi_geo_fylke_navn', $geo_val['fylker'])),
                 'geo_tekst'        => implode('; ', bimverdi_geo_region_linjer($geo_val['fylker'], $geo_val['kommuner'])),
+                'kildepartner'     => absint(get_post_meta(get_the_ID(), 'kilde_partner', true)),
             ];
         endwhile; wp_reset_postdata();
 
@@ -256,7 +284,8 @@ foreach (bimverdi_geo_gyldighet_valg() as $geo_slug => $geo_label) {
                data-utgiver="<?php echo esc_attr(strtolower($item['utgiver'])); ?>"
                data-temagruppe="<?php echo esc_attr($item['temagruppe_slugs']); ?>"
                data-kildetype="<?php echo esc_attr(implode(' ', $item['kildetype'])); ?>"
-               data-geo="<?php echo esc_attr(implode(' ', $item['geo_tokens'])); ?>">
+               data-geo="<?php echo esc_attr(implode(' ', $item['geo_tokens'])); ?>"
+               data-kildepartner="<?php echo esc_attr($item['kildepartner'] ?: ''); ?>">
 
                 <!-- Icon Header -->
                 <div class="h-32 bg-[#FAFAF9] overflow-hidden flex items-center justify-center p-6">
@@ -366,6 +395,7 @@ foreach (bimverdi_geo_gyldighet_valg() as $geo_slug => $geo_label) {
                             data-temagruppe="<?php echo esc_attr($item['temagruppe_slugs']); ?>"
                             data-kildetype="<?php echo esc_attr(implode(' ', $item['kildetype'])); ?>"
                             data-geo="<?php echo esc_attr(implode(' ', $item['geo_tokens'])); ?>"
+                            data-kildepartner="<?php echo esc_attr($item['kildepartner'] ?: ''); ?>"
                             data-kildetype-label="<?php echo esc_attr(mb_strtolower(implode(', ', array_map('bimverdi_kildekategori_label', $item['kildetype'])))); ?>"
                             data-aar="<?php echo esc_attr($item['utgivelsesaar'] === 'eldre' ? '0' : (string) (int) $item['utgivelsesaar']); ?>">
                             <td class="px-4 py-3">
@@ -481,7 +511,8 @@ document.addEventListener('DOMContentLoaded', function() {
         var filterMap = {
             'temagruppe': '.filter-temagruppe:checked',
             'kildetype': '.filter-kildetype:checked',
-            'geo': '.filter-geo:checked'
+            'geo': '.filter-geo:checked',
+            'kildepartner': '.filter-kildepartner:checked'
         };
         Object.keys(filterMap).forEach(function(key) {
             var checked = document.querySelectorAll('[data-multiselect] ' + filterMap[key]);
@@ -515,7 +546,8 @@ document.addEventListener('DOMContentLoaded', function() {
         var filterMap = {
             'temagruppe': '.filter-temagruppe',
             'kildetype': '.filter-kildetype',
-            'geo': '.filter-geo'
+            'geo': '.filter-geo',
+            'kildepartner': '.filter-kildepartner'
         };
         Object.keys(filterMap).forEach(function(key) {
             var values = params.getAll(key);
@@ -543,6 +575,7 @@ document.addEventListener('DOMContentLoaded', function() {
         var selectedTemagruppe = Array.from(document.querySelectorAll('.filter-temagruppe:checked')).map(function(cb) { return cb.value; });
         var selectedKildetype = Array.from(document.querySelectorAll('.filter-kildetype:checked')).map(function(cb) { return cb.value; });
         var selectedGeo = Array.from(document.querySelectorAll('.filter-geo:checked')).map(function(cb) { return cb.value; });
+        var selectedKildepartner = Array.from(document.querySelectorAll('.filter-kildepartner:checked')).map(function(cb) { return cb.value; });
 
         // Filter all cards in both grid and list
         var allCards = document.querySelectorAll('.kunnskapskilde-card');
@@ -557,8 +590,9 @@ document.addEventListener('DOMContentLoaded', function() {
             var matchesTemagruppe = selectedTemagruppe.length === 0 || selectedTemagruppe.some(function(t) { return cardTemagruppe.includes(t); });
             var matchesKildetype = selectedKildetype.length === 0 || selectedKildetype.some(function(k) { return cardKildetype.includes(k); });
             var matchesGeo = selectedGeo.length === 0 || selectedGeo.some(function(g) { return cardGeo.includes(g); });
+            var matchesKildepartner = selectedKildepartner.length === 0 || selectedKildepartner.indexOf(card.dataset.kildepartner || '') !== -1;
 
-            card.style.display = (matchesSearch && matchesTemagruppe && matchesKildetype && matchesGeo) ? '' : 'none';
+            card.style.display = (matchesSearch && matchesTemagruppe && matchesKildetype && matchesGeo && matchesKildepartner) ? '' : 'none';
         });
 
         // Count only from active (visible) container to avoid double-counting

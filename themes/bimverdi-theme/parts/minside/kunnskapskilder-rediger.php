@@ -84,6 +84,7 @@ $kilde_type_label = bimverdi_kildekategorier_tekst($kunnskapskilde_id) ?: 'Ukate
 require_once get_template_directory() . '/parts/components/kilde-kategori-felt.php';
 require_once get_template_directory() . '/parts/components/bruksrettigheter-felt.php';
 require_once get_template_directory() . '/parts/components/geo-gyldighet-felt.php';
+require_once get_template_directory() . '/parts/components/kildepartner-felt.php';
 
 // Error handling
 $error = isset($_GET['bv_error']) ? sanitize_text_field($_GET['bv_error']) : '';
@@ -96,6 +97,8 @@ $error_messages = [
     'too_many_kildetype' => 'Du kan velge inntil to kilde-kategorier.',
     'missing_fylke'     => 'Velg minst ett fylke når gyldigheten er regional.',
     'url_duplicate'     => 'Denne lenken er allerede registrert. Vennligst bruk en annen URL.',
+    'kildepartner_ukjent' => 'Fant ikke foretaket du skrev inn som kilde-partner. Velg et foretak fra listen, eller tøm feltet.',
+    'kildepartner_url'  => 'Kildepartner-URL må være en gyldig nettadresse som starter med http:// eller https://.',
     'not_found'         => 'Kunnskapskilden ble ikke funnet.',
     'permission'        => 'Du har ikke tilgang til å redigere denne kunnskapskilden.',
     'system'            => 'En teknisk feil oppstod. Vennligst prøv igjen.',
@@ -346,6 +349,12 @@ if (is_wp_error($current_temagrupper)) $current_temagrupper = [];
         <?php bimverdi_utgiver_kontakt_felt(array(
             'utgiver_kontaktperson' => (string) get_post_meta($kunnskapskilde_id, 'utgiver_kontaktperson', true),
             'utgiver_epost'         => (string) get_post_meta($kunnskapskilde_id, 'utgiver_epost', true),
+        )); ?>
+
+        <!-- Kilde-partner og kildepartner-URL (valgfrie) -->
+        <?php bimverdi_kildepartner_felt(array(
+            'kilde_partner'    => absint(get_post_meta($kunnskapskilde_id, 'kilde_partner', true)),
+            'kildepartner_url' => (string) get_post_meta($kunnskapskilde_id, 'kildepartner_url', true),
         )); ?>
 
         <div class="grid sm:grid-cols-2 gap-4">

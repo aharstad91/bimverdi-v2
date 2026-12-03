@@ -20,6 +20,7 @@ $company = $company_id ? get_post($company_id) : null;
 require_once get_template_directory() . '/parts/components/kilde-kategori-felt.php';
 require_once get_template_directory() . '/parts/components/bruksrettigheter-felt.php';
 require_once get_template_directory() . '/parts/components/geo-gyldighet-felt.php';
+require_once get_template_directory() . '/parts/components/kildepartner-felt.php';
 
 // Error handling
 $error = isset($_GET['bv_error']) ? sanitize_text_field($_GET['bv_error']) : '';
@@ -33,6 +34,8 @@ $error_messages = [
     'missing_fylke'     => 'Velg minst ett fylke når gyldigheten er regional.',
     'missing_consent'   => 'Du må samtykke for å registrere.',
     'url_duplicate'     => 'Denne lenken er allerede registrert. Vennligst bruk en annen URL.',
+    'kildepartner_ukjent' => 'Fant ikke foretaket du skrev inn som kilde-partner. Velg et foretak fra listen, eller tøm feltet.',
+    'kildepartner_url'  => 'Kildepartner-URL må være en gyldig nettadresse som starter med http:// eller https://.',
     'system'            => 'En teknisk feil oppstod. Vennligst prøv igjen.',
 ];
 $error_text = $error_messages[$error] ?? '';
@@ -251,6 +254,9 @@ if (is_wp_error($temagrupper)) $temagrupper = [];
         </div>
 
         <?php bimverdi_utgiver_kontakt_felt(); ?>
+
+        <!-- Kilde-partner og kildepartner-URL (valgfrie) -->
+        <?php bimverdi_kildepartner_felt(); ?>
 
         <div class="grid sm:grid-cols-2 gap-4">
             <!-- Lovpålagte standarder -->
