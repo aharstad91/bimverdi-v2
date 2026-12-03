@@ -207,6 +207,16 @@ function bv_meldinger_har_skrevet_i($traad_id, $user_id) {
 }
 
 /**
+ * Kan brukeren sende og motta lukkede meldinger? Fra 03.12.2026: alle
+ * registrerte brukere (Bård). Før krevde dette foretakskobling (krav 22).
+ * Foretak vises fortsatt ved navnet når brukeren har et.
+ */
+function bv_meldinger_kan_bruke($user_id) {
+    $user_id = (int) $user_id;
+    return $user_id > 0 && (bool) get_userdata($user_id);
+}
+
+/**
  * Norske feiltekster (krav 31, «Tekster»).
  */
 function bv_meldinger_feiltekst($kode, $mottaker_id = 0) {
@@ -263,7 +273,7 @@ function bv_kan_sende_melding($avsender_id, $mottaker_id) {
     if ($avsender_id <= 0) {
         return bv_meldinger_feil('ikke_innlogget', 401);
     }
-    if (!bv_meldinger_har_foretak($avsender_id)) {
+    if (!bv_meldinger_kan_bruke($avsender_id)) {
         return bv_meldinger_feil('mangler_foretak');
     }
     if ($avsender_id === $mottaker_id) {
@@ -272,7 +282,7 @@ function bv_kan_sende_melding($avsender_id, $mottaker_id) {
     if ($mottaker_id <= 0 || !get_userdata($mottaker_id)) {
         return bv_meldinger_feil('mottaker_finnes_ikke', 404);
     }
-    if (!bv_meldinger_har_foretak($mottaker_id)) {
+    if (!bv_meldinger_kan_bruke($mottaker_id)) {
         return bv_meldinger_feil('mottaker_uten_foretak');
     }
 
@@ -665,7 +675,7 @@ function bv_meldinger_knapp_tilstand($avsender_id, $mottaker_id, $gjelder_id = 0
     }
 
     // Kan mottakeren motta i det hele tatt? Ellers ingen knapp, uansett hvem som ser.
-    if (!get_userdata($mottaker_id) || !bv_meldinger_har_foretak($mottaker_id)) {
+    if (!get_userdata($mottaker_id) || !bv_meldinger_kan_bruke($mottaker_id)) {
         return $skjult;
     }
 
@@ -684,7 +694,7 @@ function bv_meldinger_knapp_tilstand($avsender_id, $mottaker_id, $gjelder_id = 0
     }
 
     // Krav 22: knappen vises, trykk gir blokk-meldingen (ny-siden viser blokk-veggen).
-    if (!bv_meldinger_har_foretak($avsender_id)) {
+    if (!bv_meldinger_kan_bruke($avsender_id)) {
         return array('tilstand' => 'blokk', 'url' => bv_meldinger_ny_url($mottaker_id, $gjelder_id));
     }
 
@@ -713,7 +723,7 @@ function bv_meldinger_sok_mottakere($avsender_id, $sok) {
     $avsender_id = (int) $avsender_id;
     $sok         = trim(sanitize_text_field((string) $sok));
 
-    if (!bv_meldinger_har_foretak($avsender_id) || mb_strlen($sok, 'UTF-8') < 2) {
+    if (!bv_meldinger_kan_bruke($avsender_id) || mb_strlen($sok, 'UTF-8') < 2) {
         return array();
     }
     $sok = mb_substr($sok, 0, 60, 'UTF-8');
@@ -767,7 +777,7 @@ function bv_meldinger_sok_mottakere($avsender_id, $sok) {
 
     $treff = array();
     foreach ($kandidater as $id => $krav) {
-        if ($id === $avsender_id || !bv_meldinger_har_foretak($id) || !bv_meldinger_tar_imot($id)) {
+        if ($id === $avsender_id || !bv_meldinger_kan_bruke($id) || !bv_meldinger_tar_imot($id)) {
             continue;
         }
         $foretak_id = function_exists('bimverdi_resolve_user_foretak_id') ? (int) bimverdi_resolve_user_foretak_id($id) : 0;
@@ -1264,7 +1274,7 @@ add_action('template_redirect', function () {
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET'
         || !in_array($rute, array('meldinger', 'meldinger/ny', 'meldinger/traad'), true)
         || !is_user_logged_in()
-        || bv_meldinger_har_foretak(get_current_user_id())
+        || bv_meldinger_kan_bruke(get_current_user_id())
         || !function_exists('bimverdi_remember_pending_oppgave')) {
         return;
     }
