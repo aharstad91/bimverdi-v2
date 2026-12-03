@@ -22,7 +22,7 @@ if (!function_exists('bv_meldinger_sok_mottakere')) {
     return;
 }
 
-if (!bv_meldinger_har_foretak($bruker_id)) {
+if (!bv_meldinger_kan_bruke($bruker_id)) {
     get_template_part('parts/components/block-vegg', null, [
         'oppgave_label' => 'lukkede meldinger',
         'tekst'         => bv_meldinger_vegg_tekst(),
