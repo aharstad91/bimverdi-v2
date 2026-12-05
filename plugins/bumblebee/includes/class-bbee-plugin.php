@@ -62,9 +62,16 @@ class BBEE_Plugin {
 			'max_sources'     => 6,
 
 			// Tekst hentet fra eksterne nettsteder (sider bak kunnskapskilder og crawlede
-			// adresser). Av: Bumblebee svarer bare fra innhold på bimverdi.no
-			// (beslutning 19.11.2026). Teksten blir liggende i indeksen.
+			// adresser). Standard er av, så en oppgradering ikke endrer et nettsted uten
+			// at noen bestemmer det. Beslutning 02.12.2026: Bumblebee skal søke i teksten
+			// bak kildene, som ByggChat. Slå den på per nettsted med
+			// «wp option patch update bbee_settings bruk_hentet_tekst 1».
 			'bruk_hentet_tekst' => false,
+
+			// Plasser i kildelisten som holdes av til egne sider på bimverdi.no (verktøy,
+			// piloter, arrangementer, foretak, artikler) når hentet tekst er på. Ellers
+			// fortrenger hentet tekst dem, fordi den er over 80 % av indeksen.
+			'faste_plasser_egne' => 4,
 			'max_tokens'      => 1500,
 
 			// Oppfølgingsspørsmål skrives om til et selvstendig søkespørsmål før søket,

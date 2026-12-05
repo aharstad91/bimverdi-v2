@@ -51,14 +51,23 @@ class BBEE_Retriever {
 		$pool         = max( $limit * 4, (int) $settings['candidate_pool'] );
 
 		if ( 'semantic' === $mode && $can_semantic ) {
-			$results = $this->semantic_search( $query, $pool, $embed );
+			$t    = microtime( true );
+			$qvec = $embed->embed_one( $query, 'query' );
+			$this->last_timing['embedding_ms'] = (int) round( ( microtime( true ) - $t ) * 1000 );
+			$results = $this->kandidater(
+				function () use ( $query, $pool, $embed, $qvec ) {
+					return $this->semantic_search( $query, $pool, $embed, $qvec );
+				}
+			);
 		} elseif ( 'hybrid' === $mode && $can_semantic ) {
 			$results = $this->hybrid_search( $query, $pool, $embed );
 		} else {
-			$results = $this->fulltext_search( $query, $pool );
-			if ( empty( $results ) ) {
-				$results = $this->like_search( $query, $pool );
-			}
+			$results = $this->kandidater(
+				function () use ( $query, $pool ) {
+					$rows = $this->fulltext_search( $query, $pool );
+					return ! empty( $rows ) ? $rows : $this->like_search( $query, $pool );
+				}
+			);
 		}
 
 		// Sikkerhetsnett: aldri gi videre tekst fra sperrede domener.
@@ -78,13 +87,32 @@ class BBEE_Retriever {
 			$results = $this->apply_type_caps( $results, $caps );
 		}
 
+		// Med faste plasser må hele listen rangeres før vi velger. Ellers kan
+		// omrangeringen kutte bort egne sider som skal ha en fast plass.
+		$plasser = $this->faste_plasser( $limit );
+		$forst   = $this->er_verktoysporsmal( $query ) ? 'verktoy' : '';
+		$results = $plasser > 0
+			? $this->velg_med_faste_plasser( $results, $pool, $plasser, $forst )
+			: array_slice( $results, 0, $pool );
 		if ( $reranker->is_active() && count( $results ) > 1 ) {
-			$results = $reranker->rerank( $query, $results, $limit );
-		} else {
-			$results = array_slice( $results, 0, $limit );
+			$results = $reranker->rerank( $query, $results, $plasser > 0 ? count( $results ) : $limit );
 		}
+		$results = $plasser > 0
+			? $this->velg_med_faste_plasser( $results, $limit, $plasser, $forst )
+			: array_slice( $results, 0, $limit );
 		$this->last_timing['totalt_ms'] = (int) round( ( microtime( true ) - $t0 ) * 1000 );
 		return $results;
+	}
+
+	/**
+	 * Legg tid til et måletall. Kandidatsøket kan kjøre samme trinn to ganger.
+	 *
+	 * @param string $key Navn på trinnet.
+	 * @param float  $t   Starttid.
+	 */
+	protected function add_timing( $key, $t ) {
+		$ms                        = (int) round( ( microtime( true ) - $t ) * 1000 );
+		$this->last_timing[ $key ] = ( isset( $this->last_timing[ $key ] ) ? $this->last_timing[ $key ] : 0 ) + $ms;
 	}
 
 	/**
@@ -95,9 +123,10 @@ class BBEE_Retriever {
 
 	/**
 	 * Skal søket bruke tekst hentet fra eksterne nettsteder?
-	 * Standard er nei: Bumblebee svarer bare fra innhold på bimverdi.no
-	 * (beslutning Bård og Andreas 19.11.2026). Teksten blir liggende i
-	 * indeksen, så valget kan snus uten ny henting.
+	 * Standard er nei (beslutning 19.11.2026). Andreas besluttet 02.12.2026
+	 * at Bumblebee skal søke i teksten, som ByggChat. Innstillingen slås på
+	 * per nettsted. Teksten blir liggende i indeksen, så valget kan snus uten
+	 * ny henting.
 	 *
 	 * @return bool
 	 */
@@ -107,41 +136,191 @@ class BBEE_Retriever {
 	}
 
 	/**
-	 * SQL-tillegg som utelater hentet tekst når den er slått av.
+	 * Utvalget som kandidatsøkene bruker nå: null (følger innstillingen) eller
+	 * «egne» (bare egne sider, se er_egen_side()). Settes bare av kandidater().
+	 *
+	 * @var string|null
+	 */
+	protected $utvalg = null;
+
+	/**
+	 * SQL-tillegg for utvalget. Med hentet tekst av utelates den. I søket etter
+	 * egne sider utelates også sammendrag av kunnskapskilder.
 	 *
 	 * @return string
 	 */
 	protected function source_sql() {
-		if ( self::bruk_hentet_tekst() ) {
-			return '';
+		$sql = '';
+		if ( ! self::bruk_hentet_tekst() || 'egne' === $this->utvalg ) {
+			$sql .= " AND source_type NOT IN ('" . implode( "','", self::HENTET_TEKST_TYPER ) . "')";
 		}
-		return " AND source_type NOT IN ('" . implode( "','", self::HENTET_TEKST_TYPER ) . "')";
+		if ( 'egne' === $this->utvalg ) {
+			$sql .= " AND post_type <> '" . esc_sql( BBEE_Indexer::KILDE_POST_TYPE ) . "'";
+		}
+		return $sql;
 	}
 
 	/**
 	 * Bit-ID-er som meningssøket kan bruke, eller null for alle.
-	 * Hentes én gang per forespørsel.
+	 * Hentes én gang per forespørsel og utvalg.
 	 *
 	 * @return array|null chunk_id => true
 	 */
 	protected function allowed_chunk_ids() {
-		if ( self::bruk_hentet_tekst() ) {
+		$sql = $this->source_sql();
+		if ( '' === $sql ) {
 			return null;
 		}
-		if ( null === $this->allowed_ids ) {
+		if ( ! isset( $this->allowed_ids[ $sql ] ) ) {
 			global $wpdb;
 			$table = BBEE_Indexer::table_name();
 			// phpcs:ignore WordPress.DB.PreparedSQL, WordPress.DB.DirectDatabaseQuery
-			$ids               = $wpdb->get_col( "SELECT id FROM {$table} WHERE 1=1{$this->source_sql()}" );
-			$this->allowed_ids = array_fill_keys( array_map( 'intval', (array) $ids ), true );
+			$ids                       = $wpdb->get_col( "SELECT id FROM {$table} WHERE 1=1{$sql}" );
+			$this->allowed_ids[ $sql ] = array_fill_keys( array_map( 'intval', (array) $ids ), true );
 		}
-		return $this->allowed_ids;
+		return $this->allowed_ids[ $sql ];
 	}
 
 	/**
-	 * @var array|null
+	 * @var array SQL-tillegg => (chunk_id => true)
 	 */
-	protected $allowed_ids = null;
+	protected $allowed_ids = array();
+
+	/**
+	 * Kjør et kandidatsøk. Med hentet tekst på kjører vi søket to ganger: over
+	 * hele indeksen og over egne sider alene. Hentet tekst er over 80 % av
+	 * bitene. Uten det andre søket kan alle kandidatene komme fra eksterne
+	 * nettsteder, og da kan ingen egen side få en fast plass. Det andre søket
+	 * bruker samme definisjon som de faste plassene. Ellers kan sammendrag av
+	 * kunnskapskilder fylle listen og skyve verktøyprofilene ut.
+	 *
+	 * Poengene i de to listene er av samme slag (cosinus eller fulltekst for
+	 * samme spørsmål), så listene kan slås sammen og sorteres.
+	 *
+	 * @param callable $sok Søk som returnerer treff med «id» og «score».
+	 * @return array
+	 */
+	protected function kandidater( $sok ) {
+		$alle = (array) $sok();
+		if ( ! self::bruk_hentet_tekst() ) {
+			// Som før: én liste, i rekkefølgen søket ga.
+			return $alle;
+		}
+		$this->utvalg = 'egne';
+		try {
+			$egne = (array) $sok();
+		} finally {
+			$this->utvalg = null;
+		}
+		$alle = array_merge( $alle, $egne );
+		$out  = array();
+		foreach ( $alle as $r ) {
+			if ( ! isset( $out[ $r['id'] ] ) ) {
+				$out[ $r['id'] ] = $r;
+			}
+		}
+		$out = array_values( $out );
+		usort(
+			$out,
+			function ( $a, $b ) {
+				return $b['score'] <=> $a['score'];
+			}
+		);
+		return $out;
+	}
+
+	/**
+	 * Er treffet en egen side på bimverdi.no, for eksempel et verktøy, en pilot,
+	 * et arrangement, et foretak eller en artikkel?
+	 *
+	 * Sammendraget av en kunnskapskilde telles ikke. Det dekker samme kilde som
+	 * den hentede teksten, og konkurrerer med den om de åpne plassene. Ellers kan
+	 * korte sammendrag av høringsnotater fylle de faste plassene i lovspørsmål.
+	 *
+	 * @param array $r Treff.
+	 * @return bool
+	 */
+	public static function er_egen_side( $r ) {
+		return ! in_array( $r['source_type'], self::HENTET_TEKST_TYPER, true )
+			&& BBEE_Indexer::KILDE_POST_TYPE !== ( isset( $r['post_type'] ) ? $r['post_type'] : '' );
+	}
+
+	/**
+	 * Antall plasser i kildelisten som holdes av til egne sider.
+	 * 0 når hentet tekst er av: da er alle treff fra bimverdi.no.
+	 *
+	 * @param int $limit Antall treff.
+	 * @return int
+	 */
+	protected function faste_plasser( $limit ) {
+		if ( ! self::bruk_hentet_tekst() ) {
+			return 0;
+		}
+		$settings = BBEE_Plugin::get_settings();
+		$plasser  = isset( $settings['faste_plasser_egne'] ) ? (int) $settings['faste_plasser_egne'] : 4;
+		$plasser  = (int) apply_filters( 'bbee_faste_plasser_egne', $plasser, $limit );
+		return max( 0, min( $limit, $plasser ) );
+	}
+
+	/**
+	 * Velg treff slik at de beste egne sidene alltid er med.
+	 *
+	 * Først får de $plasser beste egne sidene (én bit per side) en plass. Så
+	 * fyller vi resten etter rangering, uansett kilde. Rekkefølgen beholdes, så
+	 * nummereringen i kildelisten følger rangeringen.
+	 *
+	 * Uten dette fortrengte hentet tekst verktøyprofilene i LCA-svaret: alle ti
+	 * treffene kom fra eksterne nettsteder (test 01.12.2026).
+	 *
+	 * Når spørsmålet gjelder verktøy, får verktøyprofilene de faste plassene
+	 * først. Ellers tok foretak og artikler plassene, og bare én profil kom med.
+	 *
+	 * @param array  $results Treff i rangert rekkefølge.
+	 * @param int    $limit   Antall treff.
+	 * @param int    $plasser Faste plasser for egne sider.
+	 * @param string $forst   Innholdstype som får de faste plassene først, eller ''.
+	 * @return array
+	 */
+	protected function velg_med_faste_plasser( $results, $limit, $plasser, $forst = '' ) {
+		$results = array_values( $results );
+		$valgt   = array();
+		$sider   = array();
+		$rekke   = array_keys( $results );
+		if ( '' !== $forst ) {
+			// Stabil sortering: typen først, ellers rangeringen.
+			usort(
+				$rekke,
+				function ( $a, $b ) use ( $results, $forst ) {
+					$fa = $forst === $results[ $a ]['post_type'] ? 0 : 1;
+					$fb = $forst === $results[ $b ]['post_type'] ? 0 : 1;
+					return ( $fa <=> $fb ) ?: ( $a <=> $b );
+				}
+			);
+		}
+		foreach ( $rekke as $i ) {
+			$r = $results[ $i ];
+			if ( count( $sider ) >= $plasser ) {
+				break;
+			}
+			if ( ! self::er_egen_side( $r ) ) {
+				continue;
+			}
+			$key = '' !== $r['url'] ? $r['url'] : 'post-' . $r['post_id'];
+			if ( isset( $sider[ $key ] ) ) {
+				continue;
+			}
+			$sider[ $key ] = true;
+			$valgt[ $i ]   = true;
+		}
+		foreach ( $results as $i => $r ) {
+			if ( count( $valgt ) >= $limit ) {
+				break;
+			}
+			$valgt[ $i ] = true;
+		}
+		ksort( $valgt );
+		return array_values( array_intersect_key( $results, $valgt ) );
+	}
 
 	/**
 	 * Sikkerhetsnett: fjern treff fra innhold som ikke lenger kan være med, selv
@@ -226,8 +405,10 @@ class BBEE_Retriever {
 				continue;
 			}
 			$i        = (int) $h['chunk_index'];
-			$where[]  = '(post_id = %d AND url = %s AND chunk_index BETWEEN %d AND %d)';
+			// Samme kildetype: en hentet bit skal aldri følge med som nabo til et sammendrag.
+			$where[]  = '(post_id = %d AND source_type = %s AND url = %s AND chunk_index BETWEEN %d AND %d)';
 			$params[] = (int) $h['post_id'];
+			$params[] = isset( $h['source_type'] ) ? (string) $h['source_type'] : 'post';
 			$params[] = (string) $h['url'];
 			$params[] = $i - $radius;
 			$params[] = $i + $radius;
@@ -265,11 +446,18 @@ class BBEE_Retriever {
 	 * @return array post_type => maks antall treff.
 	 */
 	protected function type_caps( $query ) {
-		$caps = array( 'verktoy' => 2 );
-		if ( preg_match( '/verktøy|verktoy|programvare|software|applikasjon|\bapp\b|\bapper\b|plugin|\btools?\b/iu', (string) $query ) ) {
-			$caps = array();
-		}
+		$caps = $this->er_verktoysporsmal( $query ) ? array() : array( 'verktoy' => 2 );
 		return (array) apply_filters( 'bbee_type_caps', $caps, $query );
+	}
+
+	/**
+	 * Gjelder spørsmålet verktøy eller programvare?
+	 *
+	 * @param string $query Spørsmål.
+	 * @return bool
+	 */
+	protected function er_verktoysporsmal( $query ) {
+		return (bool) preg_match( '/verktøy|verktoy|programvare|software|applikasjon|\bapp\b|\bapper\b|plugin|\btools?\b/iu', (string) $query );
 	}
 
 	/**
@@ -372,7 +560,7 @@ class BBEE_Retriever {
 					$out[]        = $row;
 				}
 			}
-			$this->last_timing['meningssok_ms'] = (int) round( ( microtime( true ) - $t ) * 1000 );
+			$this->add_timing( 'meningssok_ms', $t );
 			return $out;
 		}
 
@@ -403,7 +591,7 @@ class BBEE_Retriever {
 				return ( $a['score'] < $b['score'] ) ? 1 : -1;
 			}
 		);
-		$this->last_timing['meningssok_ms'] = (int) round( ( microtime( true ) - $t ) * 1000 );
+		$this->add_timing( 'meningssok_ms', $t );
 		return array_slice( $this->normalize_rows( $scored ), 0, $limit );
 	}
 
@@ -420,13 +608,19 @@ class BBEE_Retriever {
 		$qvec = $embed->embed_one( $query, 'query' );
 		$this->last_timing['embedding_ms'] = (int) round( ( microtime( true ) - $t ) * 1000 );
 
-		$semantic = is_wp_error( $qvec ) ? array() : $this->semantic_search( $query, $limit, $embed, $qvec );
+		$semantic = is_wp_error( $qvec ) ? array() : $this->kandidater(
+			function () use ( $query, $limit, $embed, $qvec ) {
+				return $this->semantic_search( $query, $limit, $embed, $qvec );
+			}
+		);
 
 		$t        = microtime( true );
-		$fulltext = $this->fulltext_search( $query, $limit );
-		if ( empty( $fulltext ) ) {
-			$fulltext = $this->like_search( $query, $limit );
-		}
+		$fulltext = $this->kandidater(
+			function () use ( $query, $limit ) {
+				$rows = $this->fulltext_search( $query, $limit );
+				return ! empty( $rows ) ? $rows : $this->like_search( $query, $limit );
+			}
+		);
 		$this->last_timing['fulltekst_ms'] = (int) round( ( microtime( true ) - $t ) * 1000 );
 
 		$t    = microtime( true );
@@ -480,7 +674,9 @@ class BBEE_Retriever {
 		$out = BBEE_Reranker::fuse( array_values( $cand ) );
 		$this->last_timing['omrangering_ms'] = (int) round( ( microtime( true ) - $t ) * 1000 );
 		$this->last_timing['kandidater']     = count( $cand );
-		return array_slice( $out, 0, $limit );
+		// Med hentet tekst velger search() de beste treffene med faste plasser for
+		// egne sider. Et kutt her ville tatt bort de egne sidene først.
+		return self::bruk_hentet_tekst() ? $out : array_slice( $out, 0, $limit );
 	}
 
 	/**
