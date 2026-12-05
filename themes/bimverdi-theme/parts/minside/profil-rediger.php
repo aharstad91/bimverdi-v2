@@ -121,6 +121,11 @@ $bv_hint = function ($felt) use ($user_id) {
             <?php wp_nonce_field('bimverdi_edit_profile'); ?>
             <input type="hidden" name="bimverdi_edit_profile" value="1">
 
+            <?php
+            // Krav 32-v2: valg av foretak. Koblingen skjer på /min-side/foretak/, her vises status og lenke.
+            $bv_foretak_rad = function_exists('bv_profil_foretak_rad') ? bv_profil_foretak_rad($user_id) : '';
+            if ($bv_foretak_rad !== '') { echo $bv_foretak_rad; } ?>
+
             <!-- Personal Info Section -->
             <div>
                 <h3 class="text-base font-semibold text-[#1A1A1A] mb-4"><?php _e('Personlig informasjon', 'bimverdi'); ?></h3>
@@ -175,7 +180,7 @@ $bv_hint = function ($felt) use ($user_id) {
                 <h3 class="text-base font-semibold text-[#1A1A1A] mb-4"><?php _e('Kontakt og jobb', 'bimverdi'); ?></h3>
                 <div class="space-y-4">
                     <!-- Telefon -->
-                    <div>
+                    <div<?php echo $bv_attr('phone'); ?>>
                         <label for="phone" class="block text-sm font-semibold text-[#1A1A1A] mb-2">
                             <?php _e('Telefon', 'bimverdi'); ?>
                         </label>
@@ -183,6 +188,7 @@ $bv_hint = function ($felt) use ($user_id) {
                                value="<?php echo esc_attr($profile['phone']); ?>"
                                placeholder="<?php esc_attr_e('+47 123 45 678', 'bimverdi'); ?>"
                                class="w-full px-4 py-3 border border-[#E5E0D5] rounded-lg text-[#1A1A1A] placeholder:text-[#A8A29E] focus:outline-none focus:ring-2 focus:ring-[#FF8B5E] focus:border-transparent">
+                        <?php echo $bv_hint('phone'); ?>
                     </div>
 
                     <!-- Stilling -->
@@ -278,7 +284,7 @@ $bv_hint = function ($felt) use ($user_id) {
             </fieldset>
 
             <!-- Interesse for temaer -->
-            <fieldset>
+            <fieldset<?php echo $bv_attr('topic_interests'); ?>>
                 <legend class="text-sm font-semibold text-[#1A1A1A] mb-1">
                     <?php _e('Interesse for temaer', 'bimverdi'); ?>
                 </legend>
@@ -295,6 +301,7 @@ $bv_hint = function ($felt) use ($user_id) {
                     </label>
                     <?php endforeach; ?>
                 </div>
+                <?php echo $bv_hint('topic_interests'); ?>
             </fieldset>
 
             <?php if (function_exists('bv_meldinger_tar_imot')): ?>

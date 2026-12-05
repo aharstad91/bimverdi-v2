@@ -24,6 +24,10 @@
  *    `hjemmeside` med `nettside` som reserve. «Temagrupper» = taksonomien
  *    `temagruppe` på foretaket.
  *
+ * Krav 32-v2 (Bård 03.12.2026): alle felt som bør velges eller fylles ut, skal
+ * markeres. Lagt til: valg av foretak, telefon og interesse for temaer (bruker),
+ * kort beskrivelse, telefon, e-post, rolle/bransje og kundetyper (foretak).
+ *
  * @package BIMVerdi
  */
 
@@ -57,6 +61,17 @@ const BV_PROFIL_META = 'bv_profil_komplett';
 function bv_profil_anbefalte_felt() {
     $felt = [
         'bruker' => [
+            // Krav 32-v2: valg av foretak. Administrator er unntatt foretakskoblingen.
+            'foretak' => [
+                'label'        => 'Foretak',
+                'tekst'        => 'Mangler – koble deg til arbeidsgiveren din. Det trengs for å melde deg på og registrere noe i portalen.',
+                'kilde'        => 'kobling',
+                'navn'         => 'foretak',
+                'verdi'        => 'kobling',
+                'statisk'      => true,
+                'ikke_admin'   => true,
+                'meta_nokler'  => [],
+            ],
             'profile_image' => [
                 'label'       => 'Profilbilde',
                 'tekst'       => 'Mangler – et bilde gjør det lettere for andre deltakere å kjenne deg igjen.',
@@ -75,6 +90,15 @@ function bv_profil_anbefalte_felt() {
                 'verdi'       => 'tekst',
                 'meta_nokler' => ['job_title'],
             ],
+            'phone' => [
+                'label'       => 'Telefon',
+                'tekst'       => 'Mangler – gjør det lettere for BIM Verdi og andre deltakere å nå deg.',
+                'kilde'       => 'acf',
+                'navn'        => 'phone',
+                'acf_key'     => 'field_user_phone',
+                'verdi'       => 'tekst',
+                'meta_nokler' => ['phone'],
+            ],
             'linkedin_url' => [
                 'label'       => 'LinkedIn',
                 'tekst'       => 'Mangler – gjør det enkelt for andre å ta kontakt med deg.',
@@ -92,6 +116,15 @@ function bv_profil_anbefalte_felt() {
                 'verdi'       => 'tekst',
                 'meta_nokler' => ['description'],
             ],
+            'topic_interests' => [
+                'label'       => 'Interesse for temaer',
+                'tekst'       => 'Mangler – velg minst ett tema du er interessert i.',
+                'kilde'       => 'acf',
+                'navn'        => 'topic_interests',
+                'acf_key'     => 'field_user_topic_interests',
+                'verdi'       => 'tekst',
+                'meta_nokler' => ['topic_interests'],
+            ],
         ],
         'foretak' => [
             'logo' => [
@@ -103,6 +136,15 @@ function bv_profil_anbefalte_felt() {
                 'verdi'         => 'bilde',
                 'reserve_bilde' => true,
                 'meta_nokler'   => ['logo', '_thumbnail_id'],
+            ],
+            'kort_beskrivelse' => [
+                'label'       => 'Kort beskrivelse',
+                'tekst'       => 'Mangler – den korte beskrivelsen vises i lister og kort over foretak.',
+                'kilde'       => 'acf',
+                'navn'        => 'kort_beskrivelse',
+                'acf_key'     => 'field_foretak_kort_beskrivelse',
+                'verdi'       => 'tekst',
+                'meta_nokler' => ['kort_beskrivelse'],
             ],
             'beskrivelse' => [
                 'label'       => 'Beskrivelse',
@@ -123,6 +165,41 @@ function bv_profil_anbefalte_felt() {
                 'reserve'     => ['nettside'],
                 'meta_nokler' => ['hjemmeside', 'nettside'],
             ],
+            'telefon' => [
+                'label'       => 'Telefon',
+                'tekst'       => 'Mangler – telefonnummeret vises for innloggede på foretakssiden deres.',
+                'kilde'       => 'acf',
+                'navn'        => 'telefon',
+                'acf_key'     => 'field_foretak_telefon',
+                'verdi'       => 'tekst',
+                'meta_nokler' => ['telefon'],
+            ],
+            'kontakt_epost' => [
+                'label'       => 'E-post',
+                'tekst'       => 'Mangler – e-postadressen vises for innloggede på foretakssiden deres.',
+                'kilde'       => 'acf',
+                'navn'        => 'kontakt_epost',
+                'acf_key'     => 'field_foretak_kontakt_epost',
+                'verdi'       => 'tekst',
+                'reserve'     => ['epost'],
+                'meta_nokler' => ['kontakt_epost', 'epost'],
+            ],
+            'bransjekategori' => [
+                'label'       => 'Rolle/fag/bransje',
+                'tekst'       => 'Mangler – velg minst én rolle eller bransje. Den brukes i filteret på /deltakere.',
+                'kilde'       => 'taxonomy',
+                'navn'        => 'bransjekategori',
+                'verdi'       => 'termer',
+                'meta_nokler' => [],
+            ],
+            'kundetype' => [
+                'label'       => 'Kundetyper',
+                'tekst'       => 'Mangler – velg minst én kundetype.',
+                'kilde'       => 'taxonomy',
+                'navn'        => 'kundetype',
+                'verdi'       => 'termer',
+                'meta_nokler' => [],
+            ],
             'linkedin_url' => [
                 'label'          => 'LinkedIn',
                 'tekst'          => 'Mangler – lenken vises på foretakssiden deres.',
@@ -139,6 +216,7 @@ function bv_profil_anbefalte_felt() {
                 'kilde'          => 'taxonomy',
                 'navn'           => 'temagruppe',
                 'verdi'          => 'termer',
+                'statisk'        => true,
                 'deltaker_pluss' => true,
                 'meta_nokler'    => [],
             ],
@@ -222,6 +300,14 @@ function bv_profil_hent_verdi($type, $id, array $def) {
         $bruker = get_userdata($id);
         return $bruker ? $bruker->{$navn} : '';
     }
+    if ($kilde === 'kobling') {
+        // Koblet til et foretak i BIM Verdi, eller (BV20) en registrert arbeidsgiver som ikke er deltaker.
+        $foretak = function_exists('bimverdi_resolve_user_foretak_id') ? bimverdi_resolve_user_foretak_id($id) : 0;
+        if (!$foretak && function_exists('bimverdi_get_bruker_foretak')) {
+            $foretak = bimverdi_get_bruker_foretak($id) ? 1 : 0;
+        }
+        return $foretak ? (int) $foretak : 0;
+    }
     if ($kilde === 'taxonomy') {
         $termer = wp_get_object_terms($id, $navn, ['fields' => 'ids']);
         return is_wp_error($termer) ? [] : $termer;
@@ -289,7 +375,11 @@ function bv_profil_er_deltaker_pluss($type, $id) {
 function bv_profil_gjeldende_felt($type, $id) {
     $alle = bv_profil_anbefalte_felt()[$type] ?? [];
     $pluss = bv_profil_er_deltaker_pluss($type, $id);
-    return array_filter($alle, function ($def) use ($pluss) {
+    $admin = $type === 'bruker' && user_can($id, 'manage_options');
+    return array_filter($alle, function ($def) use ($pluss, $admin) {
+        if ($admin && !empty($def['ikke_admin'])) {
+            return false;
+        }
         return $pluss || empty($def['deltaker_pluss']);
     });
 }
@@ -455,8 +545,14 @@ foreach (['added', 'updated', 'deleted'] as $handling) {
 unset($bv_profil_meta_lytter, $handling);
 
 add_action('set_object_terms', function ($objekt_id, $termer, $tt_ids, $taksonomi) {
-    if ($taksonomi === 'temagruppe' && get_post_type($objekt_id) === 'foretak') {
-        bv_profil_merk_endret('foretak', $objekt_id);
+    if (get_post_type($objekt_id) !== 'foretak') {
+        return;
+    }
+    foreach (bv_profil_anbefalte_felt()['foretak'] as $def) {
+        if (($def['kilde'] ?? '') === 'taxonomy' && ($def['navn'] ?? '') === $taksonomi) {
+            bv_profil_merk_endret('foretak', $objekt_id);
+            return;
+        }
     }
 }, 10, 4);
 
@@ -492,7 +588,7 @@ function bv_profil_felt_attr($type, $id, $nokkel) {
     if (($felt['verdi'] ?? '') === 'bilde' && $felt['utfylt']) {
         $attr .= ' data-bv-lagret="1"';
     }
-    if (($felt['verdi'] ?? '') === 'termer') {
+    if (!empty($felt['statisk'])) {
         $attr .= ' data-bv-statisk="1"';
     }
     return $attr;
@@ -570,6 +666,32 @@ function bv_profil_temagruppe_rad($foretak_id) {
         ? '<p class="text-sm text-[#57534E]">' . esc_html(implode(', ', $termer)) . '</p>'
         : '';
     $html .= bv_profil_felt_hint('foretak', $foretak_id, 'temagruppe', $lenke);
+    $html .= '</div>';
+    return $html;
+}
+
+/**
+ * Raden «Foretak» på brukerprofilen (krav 32-v2). Selve koblingen skjer på
+ * /min-side/foretak/ (BRREG-søk), så her er det status og en lenke.
+ */
+function bv_profil_foretak_rad($bruker_id) {
+    $attr = bv_profil_felt_attr('bruker', $bruker_id, 'foretak');
+    if ($attr === '') {
+        return '';
+    }
+    $status = bv_profil_status('bruker', $bruker_id);
+    $url = function_exists('bimverdi_minside_url') ? bimverdi_minside_url('foretak') : home_url('/min-side/foretak/');
+
+    $html  = '<div' . $attr . '>';
+    $html .= '<p class="block text-sm font-semibold text-[#1A1A1A] mb-2">Foretak</p>';
+    if ($status['felt']['foretak']['utfylt']) {
+        $foretak_id = function_exists('bimverdi_resolve_user_foretak_id') ? bimverdi_resolve_user_foretak_id($bruker_id) : 0;
+        $navn = $foretak_id ? get_the_title($foretak_id) : '';
+        if ($navn !== '') {
+            $html .= '<p class="text-sm text-[#57534E]">' . esc_html($navn) . '</p>';
+        }
+    }
+    $html .= bv_profil_felt_hint('bruker', $bruker_id, 'foretak', ' <a href="' . esc_url($url) . '">Koble til foretak</a>.');
     $html .= '</div>';
     return $html;
 }
@@ -694,8 +816,11 @@ add_action('admin_enqueue_scripts', function () {
     $status = bv_profil_status($type, $id);
     $ekstra = [];
     $velgere = [
-        'description' => 'tr.user-description-wrap',
-        'temagruppe'  => '#temagruppediv, #tagsdiv-temagruppe',
+        'foretak'         => '#bv-rad-foretak',
+        'description'     => 'tr.user-description-wrap',
+        'temagruppe'      => '#temagruppediv, #tagsdiv-temagruppe',
+        'bransjekategori' => '#bransjekategoridiv, #tagsdiv-bransjekategori',
+        'kundetype'       => '#kundetypediv, #tagsdiv-kundetype',
     ];
     foreach ($velgere as $nokkel => $velger) {
         if (isset($status['felt'][$nokkel]) && empty($status['felt'][$nokkel]['acf_key'])) {
@@ -704,7 +829,7 @@ add_action('admin_enqueue_scripts', function () {
                 'velger'  => $velger,
                 'utfylt'  => (bool) $status['felt'][$nokkel]['utfylt'],
                 'hint'    => bv_profil_felt_hint($type, $id, $nokkel),
-                'statisk' => ($status['felt'][$nokkel]['verdi'] ?? '') === 'termer',
+                'statisk' => !empty($status['felt'][$nokkel]['statisk']),
             ];
         }
     }

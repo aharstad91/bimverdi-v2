@@ -170,6 +170,8 @@ add_action('template_redirect', function () {
         update_field('beskrivelse', $beskrivelse, $company_id);
         update_field('telefon', $telefon, $company_id);
         update_field('epost', $epost, $company_id);
+        // Den offentlige foretakssiden og wp-admin bruker kontakt_epost.
+        update_field('kontakt_epost', $epost, $company_id);
         update_field('nettside', $nettside, $company_id);
         update_field('hjemmeside', $nettside, $company_id);
         update_field('arrangement_nettside', $arrangement_nettside, $company_id);
@@ -185,6 +187,7 @@ add_action('template_redirect', function () {
         update_post_meta($company_id, 'beskrivelse', $beskrivelse);
         update_post_meta($company_id, 'telefon', $telefon);
         update_post_meta($company_id, 'epost', $epost);
+        update_post_meta($company_id, 'kontakt_epost', $epost);
         update_post_meta($company_id, 'nettside', $nettside);
         update_post_meta($company_id, 'hjemmeside', $nettside);
         update_post_meta($company_id, 'arrangement_nettside', $arrangement_nettside);
