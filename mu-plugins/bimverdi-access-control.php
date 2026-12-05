@@ -360,7 +360,7 @@ class BIMVerdi_Access_Control {
         ?>
         <h2>BIM Verdi Status</h2>
         <table class="form-table">
-            <tr>
+            <tr id="bv-rad-foretak"><!-- id brukes av profilutfylling (krav 32-v2) -->
                 <th><label>Kontotype</label></th>
                 <td>
                     <?php if ($account_type === 'foretak'): ?>

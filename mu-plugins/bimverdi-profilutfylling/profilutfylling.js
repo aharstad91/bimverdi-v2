@@ -11,7 +11,8 @@
 (function () {
     'use strict';
 
-    var TOM = /^[\s \-.–—]*$/;
+    // «0» regnes også som tomt, som i PHP (bv_profil_er_tom). Det fanger skjulte 0-verdier i wp-admin.
+    var TOM = /^(?:[\s \-.–—]*|0)$/;
 
     function harVerdi(wrap) {
         if (wrap.getAttribute('data-bv-statisk') === '1') {

@@ -50,7 +50,9 @@ $kort_beskrivelse = get_field('kort_beskrivelse', $company_id) ?: '';
 $kort_beskrivelse_initial_length = mb_strlen($kort_beskrivelse, 'UTF-8');
 $kort_beskrivelse_max = 500;
 $telefon     = get_field('telefon', $company_id) ?: '';
-$epost       = get_field('epost', $company_id) ?: '';
+// Den offentlige foretakssiden leser kontakt_epost. Skjemaet lagret tidligere bare
+// i epost, så vi leser kontakt_epost først og faller tilbake på epost.
+$epost       = get_field('kontakt_epost', $company_id) ?: get_field('epost', $company_id) ?: '';
 $nettside    = get_field('hjemmeside', $company_id) ?: get_field('nettside', $company_id) ?: '';
 // Trello #347 pkt 8: egen lenke til foretakets arrangementsside, som skal mate
 // en KI-generert bransjekalender senere.
@@ -210,7 +212,7 @@ $error_text = isset($error_messages[$error]) ? $error_messages[$error] : '';
             <?php
             $kort_over = $kort_beskrivelse_initial_length > $kort_beskrivelse_max;
             ?>
-            <div>
+            <div<?php echo $bv_attr('kort_beskrivelse'); ?>>
                 <div class="flex items-baseline justify-between mb-2">
                     <label for="kort_beskrivelse" class="block text-sm font-semibold text-[#1A1A1A]">
                         <?php _e('Kort beskrivelse', 'bimverdi'); ?>
@@ -235,6 +237,7 @@ $error_text = isset($error_messages[$error]) ? $error_messages[$error] : '';
                 <p id="kort_beskrivelse_hint" class="mt-1 text-xs text-[#888888]">
                     <?php _e('Maks 500 tegn. Vises i kort- og liste-visninger av foretaket.', 'bimverdi'); ?>
                 </p>
+                <?php echo $bv_hint('kort_beskrivelse'); ?>
             </div>
 
             <div<?php echo $bv_attr('beskrivelse'); ?>>
@@ -277,23 +280,25 @@ $error_text = isset($error_messages[$error]) ? $error_messages[$error] : '';
                 <h3 class="text-base font-semibold text-[#1A1A1A] mb-4"><?php _e('Kontaktinformasjon', 'bimverdi'); ?></h3>
                 <div class="space-y-4">
                     <!-- Telefon -->
-                    <div>
+                    <div<?php echo $bv_attr('telefon'); ?>>
                         <label for="telefon" class="block text-sm font-semibold text-[#1A1A1A] mb-2">
                             <?php _e('Telefon', 'bimverdi'); ?>
                         </label>
                         <input type="tel" id="telefon" name="telefon" value="<?php echo esc_attr($telefon); ?>"
                                placeholder="<?php esc_attr_e('F.eks. +47 123 45 678', 'bimverdi'); ?>"
                                class="w-full px-4 py-3 border border-[#E5E0D5] rounded-lg text-[#1A1A1A] placeholder:text-[#A8A29E] focus:outline-none focus:ring-2 focus:ring-[#FF8B5E] focus:border-transparent">
+                        <?php echo $bv_hint('telefon'); ?>
                     </div>
 
                     <!-- E-post -->
-                    <div>
+                    <div<?php echo $bv_attr('kontakt_epost'); ?>>
                         <label for="epost" class="block text-sm font-semibold text-[#1A1A1A] mb-2">
                             <?php _e('E-post', 'bimverdi'); ?>
                         </label>
                         <input type="email" id="epost" name="epost" value="<?php echo esc_attr($epost); ?>"
                                placeholder="<?php esc_attr_e('kontakt@bedrift.no', 'bimverdi'); ?>"
                                class="w-full px-4 py-3 border border-[#E5E0D5] rounded-lg text-[#1A1A1A] placeholder:text-[#A8A29E] focus:outline-none focus:ring-2 focus:ring-[#FF8B5E] focus:border-transparent">
+                        <?php echo $bv_hint('kontakt_epost'); ?>
                     </div>
 
                     <!-- Nettside -->
@@ -399,7 +404,7 @@ $error_text = isset($error_messages[$error]) ? $error_messages[$error] : '';
             <hr class="border-[#E5E0D5]">
 
             <!-- Bransje / Rolle -->
-            <fieldset>
+            <fieldset<?php echo $bv_attr('bransjekategori'); ?>>
                 <legend class="text-sm font-semibold text-[#1A1A1A] mb-1">
                     <?php _e('Vår rolle/fag/bransje', 'bimverdi'); ?>
                 </legend>
@@ -416,10 +421,11 @@ $error_text = isset($error_messages[$error]) ? $error_messages[$error] : '';
                     </label>
                     <?php endforeach; ?>
                 </div>
+                <?php echo $bv_hint('bransjekategori'); ?>
             </fieldset>
 
             <!-- Kundetype -->
-            <fieldset>
+            <fieldset<?php echo $bv_attr('kundetype'); ?>>
                 <legend class="text-sm font-semibold text-[#1A1A1A] mb-1">
                     <?php _e('Kundetyper', 'bimverdi'); ?>
                 </legend>
@@ -436,6 +442,7 @@ $error_text = isset($error_messages[$error]) ? $error_messages[$error] : '';
                     </label>
                     <?php endforeach; ?>
                 </div>
+                <?php echo $bv_hint('kundetype'); ?>
             </fieldset>
 
             <!-- Submit -->

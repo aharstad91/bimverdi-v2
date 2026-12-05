@@ -16,6 +16,15 @@ $context = $args['context'] ?? 'welcome';
 $show_welcome_banner = ($context === 'welcome');
 $user = wp_get_current_user();
 $first_name = $user->first_name ?: $user->display_name;
+
+// Krav 32-v2: gul markering av søket når brukeren ikke har valgt foretak.
+$bv_kobling_attr = function_exists('bv_profil_felt_attr') ? bv_profil_felt_attr('bruker', $user->ID, 'foretak') : '';
+$bv_kobling_hint = $bv_kobling_attr !== '' ? bv_profil_felt_hint('bruker', $user->ID, 'foretak') : '';
+if ($bv_kobling_attr !== '' && function_exists('bv_profil_registrer_ressurser')) {
+    // Widgeten vises også på dashbordet, der stilarket ellers ikke lastes.
+    bv_profil_registrer_ressurser();
+    wp_enqueue_style('bv-profilutfylling');
+}
 ?>
 
 <div id="foretak-kobling-widget"
@@ -28,7 +37,7 @@ $first_name = $user->first_name ?: $user->display_name;
      data-home-url="<?php echo esc_attr(home_url('/')); ?>">
 
     <!-- Search Section -->
-    <div class="py-6">
+    <div class="py-6"><div<?php echo $bv_kobling_attr; ?>>
         <h2 class="text-2xl font-medium text-[#1A1A1A] mb-2">
             <?php _e('Koble til ditt foretak', 'bimverdi'); ?>
         </h2>
@@ -49,7 +58,8 @@ $first_name = $user->first_name ?: $user->display_name;
                    placeholder="<?php esc_attr_e('Søk etter foretaksnavn eller org.nr...', 'bimverdi'); ?>"
                    autocomplete="off" />
         </div>
-    </div>
+        <?php echo $bv_kobling_hint; ?>
+    </div></div>
 
     <!-- Search Results (populated by JS) -->
     <div data-results

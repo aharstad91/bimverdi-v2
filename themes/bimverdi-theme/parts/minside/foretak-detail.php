@@ -106,7 +106,7 @@ if ($bv_error && isset($oppgradering_errors[$bv_error])):
         </p>
     </div>
     <?php else : ?>
-    <!-- BV20: Foretak-kobling widget -->
+    <!-- BV20: Foretak-kobling widget (krav 32-v2: markeringen ligger i widgeten) -->
     <?php get_template_part('parts/minside/welcome-foretak-kobling', null, ['context' => 'foretak']); ?>
 
     <div class="mt-6 pt-6 border-t border-[#E7E5E4] text-center">
@@ -302,7 +302,7 @@ if ($bv_error && isset($oppgradering_errors[$bv_error])):
                 </div>
                 <?php endif; ?>
 
-                <?php $epost = get_field('epost', $company_id); ?>
+                <?php $epost = get_field('kontakt_epost', $company_id) ?: get_field('epost', $company_id); ?>
                 <?php if ($epost): ?>
                 <div class="flex items-start gap-3 py-4">
                     <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-[#888888] flex-shrink-0 mt-0.5"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
