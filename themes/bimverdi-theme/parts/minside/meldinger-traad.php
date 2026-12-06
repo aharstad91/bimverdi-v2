@@ -2,7 +2,8 @@
 /**
  * Min Side - Én samtale (krav 31, runde A)
  *
- * /min-side/meldinger/traad/?id=123. Bare de to partene ser samtalen.
+ * /min-side/meldinger/traad/?id=123. Bare deltakerne ser samtalen. I samtaler
+ * med flere (krav 31 v4) vises alle deltakerne, og man kan forlate samtalen.
  * Å åpne siden markerer motpartens meldinger som lest. Svar sendes med
  * vanlig POST (håndteres i mu-plugins/bimverdi-meldinger.php).
  *
@@ -43,13 +44,28 @@ endif;
 
 bv_meldinger_marker_lest($bruker_id, $traad_id);
 
+// Samtale med flere enn to (krav 31 v4)? Den som har forlatt, ser samtalen
+// fram til hen gikk ut, uten svarfelt.
+$gruppe      = bv_meldinger_er_gruppe($traad);
+$meg         = bv_meldinger_deltaker($traad_id, $bruker_id);
+$har_forlatt = $meg && $meg->forlatt !== null;
+$andre       = []; // [id => forlatt?]
+foreach (bv_meldinger_deltakere($traad_id) as $rad) {
+    if ((int) $rad->user_id !== $bruker_id) {
+        $andre[(int) $rad->user_id] = $rad->forlatt !== null;
+    }
+}
+$aktive_andre = array_keys(array_filter($andre, function ($forlatt) { return !$forlatt; }));
+
 $motpart_id      = bv_meldinger_motpart($traad, $bruker_id);
-$motpart_navn    = bv_meldinger_navn($motpart_id);
-$motpart_foretak = bv_meldinger_foretaksnavn($motpart_id);
-$meldinger       = bv_meldinger_i_traad($traad_id);
+$motpart_navn    = $gruppe ? bv_meldinger_navneliste(array_keys($andre)) : bv_meldinger_navn($motpart_id);
+$motpart_foretak = $gruppe ? '' : bv_meldinger_foretaksnavn($motpart_id);
+$meldinger       = bv_meldinger_i_traad($traad_id, $har_forlatt ? (int) $meg->forlatt_melding_id : 0);
+// «Gjelder» må være synlig for alle som får svaret.
+$gjelder_mot     = $gruppe ? $aktive_andre : $motpart_id;
 
 // Kan brukeren svare nå? Viser årsaken i stedet for skjemaet hvis ikke.
-$kan_svare = bv_kan_sende_melding($bruker_id, $motpart_id);
+$kan_svare = $gruppe ? bv_kan_skrive_i_traad($bruker_id, $traad) : bv_kan_sende_melding($bruker_id, $motpart_id);
 $sperre    = is_wp_error($kan_svare) && $kan_svare->get_error_code() !== 'bv_melding_for_mange'
     ? $kan_svare->get_error_message()
     : '';
@@ -68,9 +84,13 @@ if ($utkast !== '') {
     delete_transient($utkast_nokkel);
 }
 
-$undertittel = $motpart_foretak !== ''
-    ? sprintf(__('Samtale med %1$s i %2$s', 'bimverdi'), $motpart_navn, $motpart_foretak)
-    : sprintf(__('Samtale med %s', 'bimverdi'), $motpart_navn);
+if ($gruppe) {
+    $undertittel = __('Samtale med flere. Alle deltakerne ser alle meldingene.', 'bimverdi');
+} else {
+    $undertittel = $motpart_foretak !== ''
+        ? sprintf(__('Samtale med %1$s i %2$s', 'bimverdi'), $motpart_navn, $motpart_foretak)
+        : sprintf(__('Samtale med %s', 'bimverdi'), $motpart_navn);
+}
 ?>
 
 <?php get_template_part('parts/components/page-header', null, [
@@ -85,8 +105,31 @@ $undertittel = $motpart_foretak !== ''
 ]); ?>
 
 <div class="bv-samtale">
+    <?php if ($gruppe): ?>
+        <!-- Alle deltakerne med navn og foretak (krav 31 v4) -->
+        <ul class="bv-samtale__deltakere" aria-label="<?php esc_attr_e('Deltakere', 'bimverdi'); ?>">
+            <li class="bv-samtale__deltaker"><span class="bv-samtale__avsender"><?php esc_html_e('Du', 'bimverdi'); ?></span><?php if ($har_forlatt): ?> <span class="bv-samtale__foretak"><?php esc_html_e('(har forlatt)', 'bimverdi'); ?></span><?php endif; ?></li>
+            <?php foreach ($andre as $id => $forlatt): $foretak = bv_meldinger_foretaksnavn($id); ?>
+                <li class="bv-samtale__deltaker">
+                    <span class="bv-samtale__avsender"><?php echo esc_html(bv_meldinger_navn($id)); ?></span>
+                    <?php if ($foretak !== ''): ?><span class="bv-samtale__foretak"><?php echo esc_html(html_entity_decode($foretak, ENT_QUOTES, 'UTF-8')); ?></span><?php endif; ?>
+                    <?php if ($forlatt): ?><span class="bv-samtale__foretak"><?php esc_html_e('(har forlatt)', 'bimverdi'); ?></span><?php endif; ?>
+                </li>
+            <?php endforeach; ?>
+        </ul>
+    <?php endif; ?>
+
     <ol class="bv-samtale__liste">
         <?php $antall = count($meldinger); foreach ($meldinger as $i => $m): $fra_meg = $m['avsender_id'] === $bruker_id; ?>
+            <?php if ($m['type'] === 'forlatt'): ?>
+                <li class="bv-samtale__system"<?php echo ($i === $antall - 1) ? ' id="siste"' : ''; ?>>
+                    <?php echo esc_html($fra_meg
+                        ? __('Du har forlatt samtalen.', 'bimverdi')
+                        : sprintf(__('%s har forlatt samtalen.', 'bimverdi'), $m['avsender'])); ?>
+                    <time class="bv-samtale__tid" datetime="<?php echo esc_attr(mysql2date('c', $m['opprettet'])); ?>"><?php echo esc_html(bv_meldinger_tid($m['opprettet'])); ?></time>
+                </li>
+                <?php continue; ?>
+            <?php endif; ?>
             <li class="bv-samtale__melding<?php echo $fra_meg ? ' bv-samtale__melding--meg' : ''; ?>"<?php echo ($i === $antall - 1) ? ' id="siste"' : ''; ?>>
                 <div class="bv-samtale__meta">
                     <span class="bv-samtale__avsender"><?php echo $fra_meg ? esc_html__('Du', 'bimverdi') : esc_html($m['avsender']); ?></span>
@@ -95,7 +138,7 @@ $undertittel = $motpart_foretak !== ''
                     <?php endif; ?>
                     <time class="bv-samtale__tid" datetime="<?php echo esc_attr(mysql2date('c', $m['opprettet'])); ?>"><?php echo esc_html(bv_meldinger_tid($m['opprettet'])); ?></time>
                 </div>
-                <?php if (!empty($m['gjelder_id']) && bv_meldinger_gjelder_gyldig($m['gjelder_id'], $bruker_id, $motpart_id)) {
+                <?php if (!empty($m['gjelder_id']) && bv_meldinger_gjelder_gyldig($m['gjelder_id'], $bruker_id, $gruppe ? array_keys($andre) : $motpart_id)) {
                     echo bv_meldinger_gjelder_html($m['gjelder_id'], 'bv-gjelder');
                 } ?>
                 <div class="bv-samtale__tekst"><?php echo nl2br(esc_html($m['tekst'])); ?></div>
@@ -117,7 +160,7 @@ $undertittel = $motpart_foretak !== ''
             <?php
             // «Gjelder»: kom brukeren fra en knapp på en side, følger siden med svaret.
             $gjelder_id = (isset($_GET['fra']) && !isset($_GET['sendt']))
-                ? bv_meldinger_gjelder_gyldig((int) $_GET['fra'], $bruker_id, $motpart_id)
+                ? bv_meldinger_gjelder_gyldig((int) $_GET['fra'], $bruker_id, $gjelder_mot)
                 : 0;
             if ($gjelder_id): ?>
                 <input type="hidden" name="gjelder" value="<?php echo (int) $gjelder_id; ?>">
@@ -131,7 +174,9 @@ $undertittel = $motpart_foretak !== ''
             <label for="bv-melding-tekst" class="bv-samtale__etikett"><?php esc_html_e('Svar', 'bimverdi'); ?></label>
             <textarea id="bv-melding-tekst" name="tekst" rows="5" maxlength="<?php echo (int) BIMVERDI_MELDINGER_MAKS_TEGN; ?>"
                       class="bv-samtale__felt" required><?php echo esc_textarea($utkast); ?></textarea>
-            <p class="bv-samtale__hjelp"><?php esc_html_e('Ren tekst, maks 5 000 tegn. Mottakeren får varsel på Min Side og på e-post.', 'bimverdi'); ?></p>
+            <p class="bv-samtale__hjelp"><?php echo esc_html($gruppe
+                ? __('Ren tekst, maks 5 000 tegn. Alle i samtalen får varsel på Min Side og på e-post.', 'bimverdi')
+                : __('Ren tekst, maks 5 000 tegn. Mottakeren får varsel på Min Side og på e-post.', 'bimverdi')); ?></p>
 
             <button type="submit" class="bv-btn bv-btn--primary px-6 py-2.5 text-sm font-semibold rounded-lg">
                 <?php esc_html_e('Send', 'bimverdi'); ?>
@@ -139,7 +184,8 @@ $undertittel = $motpart_foretak !== ''
         </form>
     <?php endif; ?>
 
-    <!-- Skjul samtale (krav 31 v2): bekreftelse på samme side, ingen JS -->
+    <?php if (!$har_forlatt): ?>
+    <!-- Skjul samtale (krav 31 v2) og Forlat samtalen (krav 31 v4): bekreftelse på samme side, ingen JS -->
     <div class="bv-samtale__skjul">
         <?php if (isset($_GET['skjul'])): ?>
             <form method="post" action="" class="bv-samtale__bekreft">
@@ -147,18 +193,35 @@ $undertittel = $motpart_foretak !== ''
                 <input type="hidden" name="bv_melding_skjul" value="1">
                 <input type="hidden" name="traad_id" value="<?php echo (int) $traad_id; ?>">
                 <p class="bv-samtale__bekreft-tekst">
-                    <?php echo esc_html(sprintf(
-                        __('Skjule samtalen med %1$s? Den forsvinner fra innboksen din. %1$s beholder sin kopi.', 'bimverdi'),
-                        $motpart_navn
-                    )); ?>
+                    <?php echo esc_html($gruppe
+                        ? __('Skjule samtalen? Den forsvinner fra innboksen din. De andre beholder sin kopi.', 'bimverdi')
+                        : sprintf(
+                            __('Skjule samtalen med %1$s? Den forsvinner fra innboksen din. %1$s beholder sin kopi.', 'bimverdi'),
+                            $motpart_navn
+                        )); ?>
                 </p>
                 <button type="submit" class="bv-btn bv-btn--primary px-6 py-2.5 text-sm font-semibold rounded-lg"><?php esc_html_e('Skjul', 'bimverdi'); ?></button>
                 <a class="bv-samtale__avbryt" href="<?php echo esc_url(bv_meldinger_traad_url($traad_id)); ?>"><?php esc_html_e('Avbryt', 'bimverdi'); ?></a>
             </form>
+        <?php elseif ($gruppe && isset($_GET['forlat'])): ?>
+            <form method="post" action="" class="bv-samtale__bekreft" id="forlat">
+                <?php wp_nonce_field('bv_melding_forlat_' . $traad_id); ?>
+                <input type="hidden" name="bv_melding_forlat" value="1">
+                <input type="hidden" name="traad_id" value="<?php echo (int) $traad_id; ?>">
+                <p class="bv-samtale__bekreft-tekst">
+                    <?php esc_html_e('Forlate samtalen? Du får ikke flere meldinger herfra og kan ikke skrive mer. De andre ser at du har gått ut.', 'bimverdi'); ?>
+                </p>
+                <button type="submit" class="bv-btn bv-btn--primary px-6 py-2.5 text-sm font-semibold rounded-lg"><?php esc_html_e('Forlat', 'bimverdi'); ?></button>
+                <a class="bv-samtale__avbryt" href="<?php echo esc_url(bv_meldinger_traad_url($traad_id)); ?>"><?php esc_html_e('Avbryt', 'bimverdi'); ?></a>
+            </form>
         <?php else: ?>
             <a class="bv-samtale__skjul-lenke" href="<?php echo esc_url(add_query_arg('skjul', '1', bv_meldinger_traad_url($traad_id)) . '#skjul'); ?>" id="skjul"><?php esc_html_e('Skjul samtale', 'bimverdi'); ?></a>
+            <?php if ($gruppe): ?>
+                <a class="bv-samtale__skjul-lenke" href="<?php echo esc_url(add_query_arg('forlat', '1', bv_meldinger_traad_url($traad_id)) . '#forlat'); ?>"><?php esc_html_e('Forlat samtalen', 'bimverdi'); ?></a>
+            <?php endif; ?>
         <?php endif; ?>
     </div>
+    <?php endif; ?>
 </div>
 
 <style>
@@ -183,7 +246,10 @@ $undertittel = $motpart_foretak !== ''
 .bv-gjelder--skjema { margin-bottom: 12px; }
 .bv-gjelder a { color: #1A1A1A; text-decoration: underline; text-decoration-color: #D6D1C6; }
 .bv-gjelder a:hover { text-decoration-color: #1A1A1A; }
-.bv-samtale__skjul { margin-top: 40px; padding-top: 16px; border-top: 1px solid #E5E0D5; }
+.bv-samtale__skjul { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 40px; padding-top: 16px; border-top: 1px solid #E5E0D5; }
+.bv-samtale__deltakere { list-style: none; margin: 0 0 24px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 24px; font-size: 15px; }
+.bv-samtale__deltaker { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.bv-samtale__system { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 12px 0; border-bottom: 1px solid #E5E0D5; font-size: 14px; font-style: italic; color: #5A5A5A; }
 .bv-samtale__skjul-lenke, .bv-samtale__avbryt { font-size: 14px; color: #5A5A5A; text-decoration: underline; text-decoration-color: #D6D1C6; }
 .bv-samtale__skjul-lenke:hover, .bv-samtale__avbryt:hover { color: #1A1A1A; text-decoration-color: #1A1A1A; }
 .bv-samtale__bekreft { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }

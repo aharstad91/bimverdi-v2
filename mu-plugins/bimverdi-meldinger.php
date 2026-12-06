@@ -35,6 +35,15 @@
  *   bv_meldinger_klar() false, og meldingssidene sier «ikke tilgjengelig».
  *   For brukerne er alt som i v3. Flere mottakere og «Forlat samtalen» kommer i del 2.
  *
+ * RUNDE C, DEL 2: FLERE MOTTAKERE
+ *   En lukket melding kan sendes til 1–3 personer (bv_meldinger_send_til).
+ *   «Til»-feltet på /min-side/meldinger/ny/ (parts/minside/meldinger-ny-flere.php),
+ *   «Forlat samtalen» i samtaler med 3–4, varsel, e-post og ulest per deltaker.
+ *   BRYTER (fail-closed): til
+ *       wp option update bimverdi_meldinger_flere_mottakere 1
+ *   kan bare administratorer sende til flere enn én. Alle andre har v3.
+ *   Slås på først når personvernerklæringen sier at mottakerne ser hverandre.
+ *
  *   TILBAKERULLING: de gamle kolonnene (deltaker_a/b, skjult_a/b, lest_dato) og
  *   den unike nøkkelen «par» står igjen og holdes oppdatert for samtaler mellom
  *   to, så en revert av del 1 gir v3 uten tap. Fjernes når runde C er stabil.
@@ -50,6 +59,7 @@ const BIMVERDI_MELDINGER_DB_VERSION  = '4'; // 2: skjult_a/skjult_b («Skjul sam
 const BIMVERDI_MELDINGER_MAKS_TEGN   = 5000;
 const BIMVERDI_MELDINGER_MAKS_PER_TIME = 20;
 const BIMVERDI_MELDINGER_EPOST_PAUSE = 1800; // 30 min mellom e-poster per samtale og mottaker.
+const BIMVERDI_MELDINGER_MAKS_MOTTAKERE = 3; // Krav 31 v4, B-040: avsender + 1–3 mottakere.
 
 /* =========================================================================
  * TABELLER
@@ -578,13 +588,34 @@ function bv_meldinger_feiltekst($kode, $mottaker_id = 0) {
             return 'Lukkede meldinger er ikke åpnet for alle ennå.';
         case 'ikke_klar':
             return 'Lukkede meldinger er ikke tilgjengelig akkurat nå. Prøv igjen om litt.';
+        case 'ingen_mottaker':
+            return 'Velg minst én mottaker.';
+        case 'for_mange_mottakere':
+            return 'Du kan sende til maks 3 personer.';
+        case 'dobbel':
+            return 'Samme person kan ikke legges til to ganger.';
+        case 'ikke_flere':
+            return 'Lukkede meldinger til flere personer er ikke åpnet ennå.';
+        case 'forlatt':
+            return 'Du har forlatt samtalen.';
+        case 'alene':
+            return 'De andre har forlatt samtalen.';
+        case 'ikke_gruppe':
+            return 'Du kan bare forlate samtaler med flere enn to.';
         default:
             return 'Meldingen ble ikke sendt. Prøv igjen.';
     }
 }
 
-function bv_meldinger_feil($kode, $status = 403, $mottaker_id = 0) {
-    return new WP_Error('bv_melding_' . $kode, bv_meldinger_feiltekst($kode, $mottaker_id), array('status' => $status));
+/**
+ * @param string $kode
+ * @param int    $status      HTTP-status.
+ * @param int    $mottaker_id Brukes i teksten «[Navn] tar ikke imot meldinger.».
+ * @param array  $data        Ekstra data, f.eks. ['feilet' => [id, …]].
+ * @return WP_Error
+ */
+function bv_meldinger_feil($kode, $status = 403, $mottaker_id = 0, array $data = array()) {
+    return new WP_Error('bv_melding_' . $kode, bv_meldinger_feiltekst($kode, $mottaker_id), array_merge($data, array('status' => $status)));
 }
 
 /* =========================================================================
@@ -592,21 +623,46 @@ function bv_meldinger_feil($kode, $status = 403, $mottaker_id = 0) {
  * ========================================================================= */
 
 /**
- * Kan avsender sende en melding til mottaker nå?
+ * Er flere mottakere slått på for alle? Fail-closed: bare strengen '1'.
+ *     wp option update bimverdi_meldinger_flere_mottakere 1
+ * Til da kan bare administratorer sende til mer enn én person (runde C, del 2).
+ * Slås på først når personvernerklæringen nevner at mottakerne ser hverandre.
+ */
+function bv_meldinger_flere_apen() {
+    return get_option('bimverdi_meldinger_flere_mottakere') === '1';
+}
+
+/**
+ * Kan denne brukeren sende til mer enn én person nå?
+ */
+function bv_meldinger_kan_flere($user_id) {
+    return bv_meldinger_flere_apen() || user_can((int) $user_id, 'manage_options');
+}
+
+/**
+ * Over grensen på 20 per time? Første melding i en ny samtale veier én per
+ * mottaker, svar veier én og systemlinjer null (krav 31 v4).
  *
- * Krav 31, «Hvem kan sende til hvem». Administratorer følger samme regler.
+ * @return bool
+ */
+function bv_meldinger_over_grensen($avsender_id, $vekt = 1) {
+    global $wpdb;
+    $tabell = bv_meldinger_tabell_meldinger();
+    $siste_time = (int) $wpdb->get_var($wpdb->prepare(
+        "SELECT COALESCE(SUM(vekt), 0) FROM {$tabell} WHERE avsender_id = %d AND opprettet > %s",
+        (int) $avsender_id,
+        gmdate('Y-m-d H:i:s', time() - HOUR_IN_SECONDS)
+    ));
+    return $siste_time + max(1, (int) $vekt) > BIMVERDI_MELDINGER_MAKS_PER_TIME;
+}
+
+/**
+ * Felles sjekk av avsender.
  *
- * @param int $avsender_id
- * @param int $mottaker_id
  * @return true|WP_Error
  */
-function bv_kan_sende_melding($avsender_id, $mottaker_id) {
-    global $wpdb;
-
-    $avsender_id = (int) $avsender_id;
-    $mottaker_id = (int) $mottaker_id;
-
-    if ($avsender_id <= 0) {
+function bv_meldinger_sjekk_avsender($avsender_id) {
+    if ((int) $avsender_id <= 0) {
         return bv_meldinger_feil('ikke_innlogget', 401);
     }
     if (!bv_meldinger_klar()) {
@@ -615,36 +671,151 @@ function bv_kan_sende_melding($avsender_id, $mottaker_id) {
     if (!bv_meldinger_kan_bruke($avsender_id)) {
         return bv_meldinger_feil('mangler_foretak');
     }
-    if ($avsender_id === $mottaker_id) {
-        return bv_meldinger_feil('seg_selv', 400);
-    }
-    if ($mottaker_id <= 0 || !get_userdata($mottaker_id)) {
-        return bv_meldinger_feil('mottaker_finnes_ikke', 404);
-    }
-    if (!bv_meldinger_kan_bruke($mottaker_id)) {
-        return bv_meldinger_feil('mottaker_uten_foretak');
+    return true;
+}
+
+/**
+ * Kan avsender sende til disse mottakerne nå (ny samtale, eller en samtale
+ * med nøyaktig de samme personene)?
+ *
+ * Krav 31 v4, «Hvem kan sende til hvem». Administratorer følger samme regler.
+ * - 1–3 mottakere, ikke seg selv, ingen to ganger.
+ * - Hver mottaker må ta imot meldinger. Unntak (som i v3): én mottaker, og
+ *   samtalen mellom dere finnes og mottakeren har skrevet i den.
+ * - Grensen per time: én per mottaker i en ny samtale, én i en som finnes.
+ *
+ * Ved «tar ikke imot» har feilen data['feilet'] med alle som feilet, og
+ * teksten nevner den første.
+ *
+ * @param int   $avsender_id
+ * @param int[] $mottakere
+ * @return true|WP_Error
+ */
+function bv_kan_starte_samtale($avsender_id, array $mottakere) {
+    $avsender_id = (int) $avsender_id;
+
+    $ok = bv_meldinger_sjekk_avsender($avsender_id);
+    if (is_wp_error($ok)) {
+        return $ok;
     }
 
-    if (!bv_meldinger_tar_imot($mottaker_id)) {
-        // Unntak: svar i en samtale mottakeren selv har skrevet i.
-        $traad = bv_meldinger_traad_for_par($avsender_id, $mottaker_id);
-        if (!$traad || !bv_meldinger_har_skrevet_i($traad->id, $mottaker_id)) {
-            return bv_meldinger_feil('tar_ikke_imot', 403, $mottaker_id);
+    $ids = array_map('intval', $mottakere);
+    if (!$ids) {
+        return bv_meldinger_feil('ingen_mottaker', 400);
+    }
+    if (count($ids) !== count(array_unique($ids))) {
+        return bv_meldinger_feil('dobbel', 400);
+    }
+    if (count($ids) > BIMVERDI_MELDINGER_MAKS_MOTTAKERE) {
+        return bv_meldinger_feil('for_mange_mottakere', 400);
+    }
+    if (count($ids) > 1 && !bv_meldinger_kan_flere($avsender_id)) {
+        return bv_meldinger_feil('ikke_flere', 403);
+    }
+
+    $feilet = array();
+    foreach ($ids as $mottaker_id) {
+        if ($mottaker_id === $avsender_id) {
+            return bv_meldinger_feil('seg_selv', 400);
+        }
+        if ($mottaker_id <= 0 || !get_userdata($mottaker_id)) {
+            return bv_meldinger_feil('mottaker_finnes_ikke', 404);
+        }
+        if (!bv_meldinger_kan_bruke($mottaker_id)) {
+            return bv_meldinger_feil('mottaker_uten_foretak');
+        }
+        if (!bv_meldinger_tar_imot($mottaker_id)) {
+            $feilet[] = $mottaker_id;
         }
     }
 
-    // Vekt: 1 per melding i dag. I del 2 veier første melding i en ny samtale
-    // én per mottaker, og systemlinjer («har forlatt samtalen») 0.
-    $tabell = bv_meldinger_tabell_meldinger();
-    $siste_time = (int) $wpdb->get_var($wpdb->prepare(
-        "SELECT COALESCE(SUM(vekt), 0) FROM {$tabell} WHERE avsender_id = %d AND opprettet > %s",
-        $avsender_id,
-        gmdate('Y-m-d H:i:s', time() - HOUR_IN_SECONDS)
-    ));
-    if ($siste_time >= BIMVERDI_MELDINGER_MAKS_PER_TIME) {
+    $traad = bv_meldinger_traad_for_sett(array_merge(array($avsender_id), $ids));
+
+    // Samtalen med flere finnes allerede (ingen har forlatt): meldingen er et
+    // svar der, og «Ta imot meldinger» gjelder bare nye samtaler.
+    if ($traad && bv_meldinger_er_gruppe($traad)) {
+        return bv_kan_skrive_i_traad($avsender_id, $traad);
+    }
+
+    if ($feilet) {
+        // Unntak fra v3: svar i en samtale mellom to der mottakeren selv har skrevet.
+        $unntak = count($ids) === 1 && $traad && bv_meldinger_har_skrevet_i($traad->id, $ids[0]);
+        if (!$unntak) {
+            return bv_meldinger_feil('tar_ikke_imot', 403, $feilet[0], array('feilet' => $feilet));
+        }
+    }
+
+    if (bv_meldinger_over_grensen($avsender_id, $traad ? 1 : count($ids))) {
         return bv_meldinger_feil('for_mange', 429);
     }
 
+    return true;
+}
+
+/**
+ * Kan avsender sende en melding til én mottaker nå? (v3-regelen.)
+ *
+ * @param int $avsender_id
+ * @param int $mottaker_id
+ * @return true|WP_Error
+ */
+function bv_kan_sende_melding($avsender_id, $mottaker_id) {
+    return bv_kan_starte_samtale($avsender_id, array((int) $mottaker_id));
+}
+
+/**
+ * De aktive deltakerne i en tråd: ikke forlatt, og kontoen finnes.
+ *
+ * @return int[]
+ */
+function bv_meldinger_aktive($traad) {
+    $ut = array();
+    foreach (bv_meldinger_deltakere((int) $traad->id) as $rad) {
+        if ($rad->forlatt === null && get_userdata((int) $rad->user_id)) {
+            $ut[] = (int) $rad->user_id;
+        }
+    }
+    return $ut;
+}
+
+/**
+ * Er tråden en samtale med flere enn to?
+ */
+function bv_meldinger_er_gruppe($traad) {
+    return $traad && (int) $traad->antall_deltakere > 2;
+}
+
+/**
+ * Kan avsender skrive i denne tråden nå?
+ * - Mellom to: som i v3 (bv_kan_sende_melding til den andre).
+ * - Med flere: alle aktive deltakere kan skrive, så lenge minst to er aktive.
+ *   «Ta imot meldinger» gjelder bare nye samtaler.
+ *
+ * @return true|WP_Error
+ */
+function bv_kan_skrive_i_traad($avsender_id, $traad) {
+    $avsender_id = (int) $avsender_id;
+    if (!bv_meldinger_er_deltaker($traad, $avsender_id)) {
+        return bv_meldinger_feil('fant_ikke_traad', 404);
+    }
+    if (!bv_meldinger_er_gruppe($traad)) {
+        return bv_kan_sende_melding($avsender_id, bv_meldinger_motpart($traad, $avsender_id));
+    }
+
+    $ok = bv_meldinger_sjekk_avsender($avsender_id);
+    if (is_wp_error($ok)) {
+        return $ok;
+    }
+    $aktive = bv_meldinger_aktive($traad);
+    if (!in_array($avsender_id, $aktive, true)) {
+        return bv_meldinger_feil('forlatt', 403);
+    }
+    if (count($aktive) < 2) {
+        return bv_meldinger_feil('alene', 403);
+    }
+    if (bv_meldinger_over_grensen($avsender_id, 1)) {
+        return bv_meldinger_feil('for_mange', 429);
+    }
     return true;
 }
 
@@ -669,39 +840,52 @@ function bv_meldinger_rens_tekst($tekst) {
 }
 
 /**
- * Send en melding fra avsender til mottaker. Finner eller lager tråden.
+ * Send en melding fra avsender til 1–3 mottakere. Finner samtalen med
+ * nøyaktig de samme personene, eller lager den.
  *
  * @param int    $avsender_id
- * @param int    $mottaker_id
- * @param string $tekst Rå tekst (renses her).
- * @param int    $gjelder_id Siden meldingen ble startet fra (0 = ingen). Lagres bare hvis gyldig.
+ * @param int[]  $mottakere
+ * @param string $tekst      Rå tekst (renses her).
+ * @param int    $gjelder_id Siden meldingen ble startet fra (0 = ingen). Lagres bare hvis gyldig for alle.
  * @return array|WP_Error ['traad_id' => int, 'melding_id' => int]
  */
-function bv_meldinger_send($avsender_id, $mottaker_id, $tekst, $gjelder_id = 0) {
-    global $wpdb;
-    $gjelder_id = bv_meldinger_gjelder_gyldig($gjelder_id, $avsender_id, $mottaker_id);
+function bv_meldinger_send_til($avsender_id, array $mottakere, $tekst, $gjelder_id = 0) {
+    $mottakere  = array_map('intval', $mottakere);
+    $gjelder_id = bv_meldinger_gjelder_gyldig($gjelder_id, $avsender_id, $mottakere);
 
     $tekst = bv_meldinger_rens_tekst($tekst);
     if (is_wp_error($tekst)) {
         return $tekst;
     }
 
-    $tillatt = bv_kan_sende_melding($avsender_id, $mottaker_id);
+    $tillatt = bv_kan_starte_samtale($avsender_id, $mottakere);
     if (is_wp_error($tillatt)) {
         return $tillatt;
     }
 
+    $alle = array_merge(array((int) $avsender_id), $mottakere);
+    $fra_for = bv_meldinger_traad_for_sett($alle);
+
     // Før lansering kan bare administratorer starte nye samtaler.
-    if (!bv_meldinger_kan_starte($avsender_id) && !bv_meldinger_traad_for_par($avsender_id, $mottaker_id)) {
+    if (!$fra_for && !bv_meldinger_kan_starte($avsender_id)) {
         return bv_meldinger_feil('ikke_lansert', 403);
     }
 
-    $traad = bv_meldinger_traad_finn_eller_lag(array($avsender_id, $mottaker_id));
+    $traad = bv_meldinger_traad_finn_eller_lag($alle);
     if (is_wp_error($traad)) {
         return $traad;
     }
 
-    return bv_meldinger_lagre($traad, $avsender_id, $tekst, $gjelder_id);
+    return bv_meldinger_lagre($traad, $avsender_id, $tekst, $gjelder_id, $fra_for ? 1 : count($mottakere));
+}
+
+/**
+ * Send en melding til én mottaker (v3).
+ *
+ * @return array|WP_Error
+ */
+function bv_meldinger_send($avsender_id, $mottaker_id, $tekst, $gjelder_id = 0) {
+    return bv_meldinger_send_til($avsender_id, array((int) $mottaker_id), $tekst, $gjelder_id);
 }
 
 /**
@@ -751,12 +935,16 @@ function bv_meldinger_lagre($traad, $avsender_id, $tekst, $gjelder_id = 0, $vekt
         $traad_id
     ));
 
-    // Varsling skal aldri gjøre at en lagret melding rapporteres som feilet.
+    // Mottakere: alle aktive deltakere unntatt avsender.
+    $mottakere = array();
     foreach (bv_meldinger_deltakere($traad_id) as $rad) {
-        $mottaker_id = (int) $rad->user_id;
-        if ($mottaker_id === (int) $avsender_id || $rad->forlatt !== null) {
-            continue;
+        if ((int) $rad->user_id !== (int) $avsender_id && $rad->forlatt === null) {
+            $mottakere[] = (int) $rad->user_id;
         }
+    }
+
+    // Varsling skal aldri gjøre at en lagret melding rapporteres som feilet.
+    foreach ($mottakere as $mottaker_id) {
         try {
             if (function_exists('bv_varsel_opprett')) {
                 bv_varsel_opprett($mottaker_id, 'ny_melding', array(
@@ -765,7 +953,7 @@ function bv_meldinger_lagre($traad, $avsender_id, $tekst, $gjelder_id = 0, $vekt
                     'melding_id'  => $melding_id,
                 ));
             }
-            bv_meldinger_epost($mottaker_id, (int) $avsender_id, $traad_id, $gjelder_id);
+            bv_meldinger_epost($mottaker_id, (int) $avsender_id, $traad_id, $gjelder_id, count($mottakere) - 1);
         } catch (\Throwable $e) {
             error_log('[bv-meldinger] Varsling feilet for melding ' . $melding_id . ' til bruker ' . $mottaker_id . ': ' . $e->getMessage());
         }
@@ -775,7 +963,7 @@ function bv_meldinger_lagre($traad, $avsender_id, $tekst, $gjelder_id = 0, $vekt
 }
 
 /**
- * Svar i en eksisterende tråd.
+ * Svar i en eksisterende tråd. Går til alle aktive deltakere.
  *
  * @return array|WP_Error
  */
@@ -784,7 +972,84 @@ function bv_meldinger_svar($avsender_id, $traad_id, $tekst, $gjelder_id = 0) {
     if (!bv_meldinger_er_deltaker($traad, $avsender_id)) {
         return bv_meldinger_feil('fant_ikke_traad', 404);
     }
-    return bv_meldinger_send($avsender_id, bv_meldinger_motpart($traad, $avsender_id), $tekst, $gjelder_id);
+    // Mellom to: samme vei som v3 (finner tråden på nøkkelen).
+    if (!bv_meldinger_er_gruppe($traad)) {
+        return bv_meldinger_send($avsender_id, bv_meldinger_motpart($traad, $avsender_id), $tekst, $gjelder_id);
+    }
+
+    $andre      = array_values(array_diff(bv_meldinger_aktive($traad), array((int) $avsender_id)));
+    $gjelder_id = bv_meldinger_gjelder_gyldig($gjelder_id, $avsender_id, $andre);
+
+    $tekst = bv_meldinger_rens_tekst($tekst);
+    if (is_wp_error($tekst)) {
+        return $tekst;
+    }
+    $tillatt = bv_kan_skrive_i_traad($avsender_id, $traad);
+    if (is_wp_error($tillatt)) {
+        return $tillatt;
+    }
+    return bv_meldinger_lagre($traad, $avsender_id, $tekst, $gjelder_id, 1);
+}
+
+/**
+ * Forlat en samtale med flere (krav 31 v4). Lagrer systemlinjen
+ * «[Navn] har forlatt samtalen.», tar samtalen ut av egen innboks for godt,
+ * og nuller nøkkelen, så en ny melding til de samme personene blir en ny
+ * samtale. De andre får ikke varsel.
+ *
+ * @return true|WP_Error
+ */
+function bv_meldinger_forlat($user_id, $traad_id) {
+    global $wpdb;
+    $user_id = (int) $user_id;
+    $traad   = bv_meldinger_hent_traad($traad_id);
+
+    if (!bv_meldinger_er_deltaker($traad, $user_id)) {
+        return bv_meldinger_feil('fant_ikke_traad', 404);
+    }
+    if (!bv_meldinger_er_gruppe($traad)) {
+        return bv_meldinger_feil('ikke_gruppe', 400);
+    }
+    $rad = bv_meldinger_deltaker($traad->id, $user_id);
+    if ($rad->forlatt !== null) {
+        return true; // Allerede ute.
+    }
+
+    $na = current_time('mysql', true);
+    $ok = $wpdb->insert(
+        bv_meldinger_tabell_meldinger(),
+        array(
+            'traad_id'    => (int) $traad->id,
+            'avsender_id' => $user_id,
+            'type'        => 'forlatt',
+            'vekt'        => 0,
+            'tekst'       => '',
+            'opprettet'   => $na,
+        ),
+        array('%d', '%d', '%s', '%d', '%s', '%s')
+    );
+    if (!$ok) {
+        error_log(sprintf('[bv-meldinger] FEILET å lagre «forlatt» i tråd %d: %s', $traad->id, $wpdb->last_error));
+        return bv_meldinger_feil('lagring', 500);
+    }
+    $linje_id = (int) $wpdb->insert_id;
+
+    $wpdb->query($wpdb->prepare(
+        "UPDATE " . bv_meldinger_tabell_deltakere() . " SET forlatt = %s, forlatt_melding_id = %d, sist_lest_id = GREATEST(sist_lest_id, %d) WHERE traad_id = %d AND user_id = %d",
+        $na,
+        $linje_id,
+        $linje_id,
+        (int) $traad->id,
+        $user_id
+    ));
+    $wpdb->query($wpdb->prepare(
+        "UPDATE " . bv_meldinger_tabell_traader() . " SET deltaker_nokkel = NULL WHERE id = %d",
+        (int) $traad->id
+    ));
+    if (function_exists('bv_varsler_marker_lest')) {
+        bv_varsler_marker_lest($user_id, 'ny_melding', 'traad_id', (int) $traad->id);
+    }
+    return true;
 }
 
 /* =========================================================================
@@ -792,10 +1057,13 @@ function bv_meldinger_svar($avsender_id, $traad_id, $tekst, $gjelder_id = 0) {
  * ========================================================================= */
 
 /**
- * Gyldig «Gjelder»-side for avsender → mottaker, ellers 0.
- * Begge må kunne se siden, så navnet på f.eks. et privat prosjekt ikke
+ * Gyldig «Gjelder»-side for avsender → mottaker(e), ellers 0.
+ * Alle må kunne se siden, så navnet på f.eks. et privat prosjekt ikke
  * lekker til noen uten tilgang.
  *
+ * @param int       $post_id
+ * @param int       $avsender_id
+ * @param int|int[] $mottaker_id Én mottaker eller en liste.
  * @return int
  */
 function bv_meldinger_gjelder_gyldig($post_id, $avsender_id, $mottaker_id) {
@@ -804,10 +1072,13 @@ function bv_meldinger_gjelder_gyldig($post_id, $avsender_id, $mottaker_id) {
         return 0;
     }
     if ($post->post_type === 'bv_pilot_prosjekt') {
-        if (!class_exists('BVP_Access')
-            || !BVP_Access::can_view($post, (int) $avsender_id)
-            || !BVP_Access::can_view($post, (int) $mottaker_id)) {
+        if (!class_exists('BVP_Access')) {
             return 0;
+        }
+        foreach (array_merge(array((int) $avsender_id), array_map('intval', (array) $mottaker_id)) as $id) {
+            if (!BVP_Access::can_view($post, $id)) {
+                return 0;
+            }
         }
         return (int) $post->ID;
     }
@@ -850,6 +1121,33 @@ function bv_meldinger_gjelder_html($post_id, $klasse = 'bv-gjelder') {
  * ========================================================================= */
 
 /**
+ * Fornavn til visning: first_name, ellers første ord i visningsnavnet.
+ */
+function bv_meldinger_fornavn($user_id) {
+    $fornavn = trim((string) get_user_meta((int) $user_id, 'first_name', true));
+    if ($fornavn !== '') {
+        return $fornavn;
+    }
+    $navn = bv_meldinger_navn($user_id);
+    return $navn === 'Slettet bruker' ? $navn : (string) strtok($navn, ' ');
+}
+
+/**
+ * «Kari Nordmann», «Kari Nordmann og Ola Hansen», «Kari Nordmann, Ola Hansen og Per Berg».
+ *
+ * @param int[] $ids
+ * @return string
+ */
+function bv_meldinger_navneliste(array $ids) {
+    $navn = array_map('bv_meldinger_navn', $ids);
+    if (count($navn) <= 1) {
+        return (string) reset($navn);
+    }
+    $siste = array_pop($navn);
+    return implode(', ', $navn) . ' ' . __('og', 'bimverdi') . ' ' . $siste;
+}
+
+/**
  * Brukerens tråder, nyeste først, med motpart, utdrag og antall uleste.
  *
  * @return array[]
@@ -882,9 +1180,16 @@ function bv_meldinger_traader($user_id) {
     $ut = array();
     foreach ((array) $rader as $rad) {
         $motpart = bv_meldinger_motpart($rad, $user_id);
+        $andre   = bv_meldinger_andre_deltakere($rad, $user_id);
+        $gruppe  = bv_meldinger_er_gruppe($rad);
         $ut[] = array(
             'traad_id'      => (int) $rad->id,
-            'deltakere'     => bv_meldinger_andre_deltakere($rad, $user_id),
+            'deltakere'     => $andre,
+            'gruppe'        => $gruppe,
+            // Navnet i listen: motparten, eller «Kari, Ola og Per» i samtaler med flere.
+            'navn'          => $gruppe ? bv_meldinger_navneliste($andre) : bv_meldinger_navn($motpart),
+            // Utdraget i samtaler med flere begynner med fornavnet til den som skrev sist.
+            'siste_fornavn' => ($gruppe && $rad->siste_avsender && (int) $rad->siste_avsender !== $user_id) ? bv_meldinger_fornavn((int) $rad->siste_avsender) : '',
             'motpart_id'    => $motpart,
             'motpart_navn'  => bv_meldinger_navn($motpart),
             'motpart_foretak' => bv_meldinger_foretaksnavn($motpart),
@@ -898,16 +1203,21 @@ function bv_meldinger_traader($user_id) {
 }
 
 /**
- * Meldingene i en tråd, eldste først.
+ * Meldingene i en tråd, eldste først. Type 'melding' eller 'forlatt' (systemlinje).
  *
+ * @param int $traad_id
+ * @param int $til_id Vis bare til og med denne meldingen (0 = alle). Brukes for
+ *                    den som har forlatt: hen ser samtalen fram til hen gikk ut.
  * @return array[]
  */
-function bv_meldinger_i_traad($traad_id) {
+function bv_meldinger_i_traad($traad_id, $til_id = 0) {
     global $wpdb;
     $tabell = bv_meldinger_tabell_meldinger();
     $rader  = $wpdb->get_results($wpdb->prepare(
-        "SELECT * FROM {$tabell} WHERE traad_id = %d ORDER BY opprettet ASC, id ASC",
-        (int) $traad_id
+        "SELECT * FROM {$tabell} WHERE traad_id = %d AND (%d = 0 OR id <= %d) ORDER BY opprettet ASC, id ASC",
+        (int) $traad_id,
+        (int) $til_id,
+        (int) $til_id
     ));
 
     $ut = array();
@@ -1027,14 +1337,46 @@ function bv_meldinger_kan_starte($user_id) {
 }
 
 /**
- * Lenke til «Ny lukket melding», valgfritt til en bestemt mottaker.
+ * Lenke til «Ny lukket melding», valgfritt til bestemte mottakere.
+ *
+ * Én mottaker: ?til=ID (som i v3). Flere: til som liste, i valgt rekkefølge.
+ *
+ * @param int|int[] $mottaker_id
+ * @param int       $gjelder_id
+ * @param string    $sok Søketekst som skal stå i søkefeltet.
  */
-function bv_meldinger_ny_url($mottaker_id = 0, $gjelder_id = 0) {
-    $url = home_url('/min-side/meldinger/ny/');
-    if ($mottaker_id) {
-        $url = add_query_arg('til', (int) $mottaker_id, $url);
+function bv_meldinger_ny_url($mottaker_id = 0, $gjelder_id = 0, $sok = '') {
+    $ids  = array_values(array_filter(array_map('intval', (array) $mottaker_id)));
+    $args = array();
+    if ($ids) {
+        $args['til'] = count($ids) === 1 ? $ids[0] : $ids;
     }
-    return $gjelder_id ? add_query_arg('fra', (int) $gjelder_id, $url) : $url;
+    if ($gjelder_id) {
+        $args['fra'] = (int) $gjelder_id;
+    }
+    if ($sok !== '') {
+        $args['sok'] = $sok;
+    }
+    return add_query_arg(urlencode_deep($args), home_url('/min-side/meldinger/ny/'));
+}
+
+/**
+ * Mottakerne fra ?til= eller ?til[]= (eller POST), renset: unike, > 0, ikke
+ * brukeren selv, i valgt rekkefølge, maks 3.
+ *
+ * @param mixed $verdi
+ * @param int   $bruker_id
+ * @return int[]
+ */
+function bv_meldinger_les_mottakere($verdi, $bruker_id) {
+    $ids = array();
+    foreach ((array) $verdi as $id) {
+        $id = (int) $id;
+        if ($id > 0 && $id !== (int) $bruker_id && !in_array($id, $ids, true)) {
+            $ids[] = $id;
+        }
+    }
+    return array_slice($ids, 0, BIMVERDI_MELDINGER_MAKS_MOTTAKERE);
 }
 
 /**
@@ -1081,9 +1423,13 @@ function bv_meldinger_knapp_tilstand($avsender_id, $mottaker_id, $gjelder_id = 0
         return $skjult;
     }
 
+    // Med flere mottakere åpner knappen alltid «Ny lukket melding» med personen
+    // ferdig utfylt, så man kan legge til inntil 2 til. Finnes samtalen mellom
+    // dere to, sier siden det og lenker til den (Bård 06.12.2026).
+    // Uten flere mottakere: som i v3, rett til samtalen som finnes.
     return array(
         'tilstand' => 'skriv',
-        'url'      => $traad
+        'url'      => ($traad && !bv_meldinger_kan_flere($avsender_id))
             ? ($gjelder_id ? add_query_arg('fra', $gjelder_id, bv_meldinger_traad_url($traad->id)) : bv_meldinger_traad_url($traad->id)) . '#svar'
             : bv_meldinger_ny_url($mottaker_id, $gjelder_id),
     );
@@ -1095,10 +1441,14 @@ function bv_meldinger_knapp_tilstand($avsender_id, $mottaker_id, $gjelder_id = 0
  * Bare brukere med foretakskobling som tar imot meldinger. Aldri e-post i
  * søk eller treff. Avsender må selv ha foretakskobling.
  *
+ * @param int    $avsender_id
+ * @param string $sok
+ * @param int[]  $utelat Allerede valgte mottakere, som ikke skal vises.
  * @return array[] [['id','navn','foretak'], …] maks 20, sortert på navn.
  */
-function bv_meldinger_sok_mottakere($avsender_id, $sok) {
+function bv_meldinger_sok_mottakere($avsender_id, $sok, array $utelat = array()) {
     $avsender_id = (int) $avsender_id;
+    $utelat      = array_map('intval', $utelat);
     $sok         = trim(sanitize_text_field((string) $sok));
 
     if (!bv_meldinger_kan_bruke($avsender_id) || mb_strlen($sok, 'UTF-8') < 2) {
@@ -1155,7 +1505,7 @@ function bv_meldinger_sok_mottakere($avsender_id, $sok) {
 
     $treff = array();
     foreach ($kandidater as $id => $krav) {
-        if ($id === $avsender_id || !bv_meldinger_kan_bruke($id) || !bv_meldinger_tar_imot($id)) {
+        if ($id === $avsender_id || in_array($id, $utelat, true) || !bv_meldinger_kan_bruke($id) || !bv_meldinger_tar_imot($id)) {
             continue;
         }
         $foretak_id = function_exists('bimverdi_resolve_user_foretak_id') ? (int) bimverdi_resolve_user_foretak_id($id) : 0;
@@ -1316,9 +1666,14 @@ function bv_meldinger_epost_gate_apen() {
  * Send e-postvarsel om ny melding. Uten meldingstekst (krav 31).
  * Maks én e-post per samtale og mottaker per 30 min.
  *
+ * @param int $mottaker_id
+ * @param int $avsender_id
+ * @param int $traad_id
+ * @param int $gjelder_id
+ * @param int $antall_andre Hvor mange andre som også fikk meldingen (0 = samtale mellom to).
  * @return bool Sendt.
  */
-function bv_meldinger_epost($mottaker_id, $avsender_id, $traad_id, $gjelder_id = 0) {
+function bv_meldinger_epost($mottaker_id, $avsender_id, $traad_id, $gjelder_id = 0, $antall_andre = 0) {
     $mottaker = get_userdata($mottaker_id);
     if (!$mottaker || !is_email($mottaker->user_email)) {
         return false;
@@ -1355,7 +1710,11 @@ function bv_meldinger_epost($mottaker_id, $avsender_id, $traad_id, $gjelder_id =
         : esc_html($navn);
 
     $innhold = '<p style="margin: 0 0 16px 0; font-size: 16px; line-height: 1.6;">Hei ' . esc_html(bv_meldinger_navn($mottaker_id)) . ',</p>'
-        . '<p style="margin: 0 0 16px 0; font-size: 16px; line-height: 1.6;">Du har fått en lukket melding fra ' . $fra . '. Les og svar på Min Side.</p>';
+        . '<p style="margin: 0 0 16px 0; font-size: 16px; line-height: 1.6;">Du har fått en lukket melding fra ' . $fra
+        . ((int) $antall_andre > 0
+            ? ', sendt til deg og ' . ((int) $antall_andre === 1 ? '1 annen' : (int) $antall_andre . ' andre')
+            : '')
+        . '. Les og svar på Min Side.</p>';
 
     // Siden meldingen ble startet fra (bare tittel og lenke, aldri meldingsteksten).
     $gjelder = bv_meldinger_gjelder($gjelder_id);
@@ -1418,11 +1777,16 @@ add_action('rest_api_init', function () {
             'methods'             => 'POST',
             'permission_callback' => $innlogget,
             'args'                => array(
-                'mottaker_id' => array('required' => true, 'type' => 'integer'),
+                // 1–3 mottakere. mottaker_id (én) virker fortsatt, som i v3.
+                'mottakere'   => array('required' => false, 'type' => 'array', 'items' => array('type' => 'integer')),
+                'mottaker_id' => array('required' => false, 'type' => 'integer'),
                 'tekst'       => array('required' => true, 'type' => 'string'),
             ),
             'callback'            => function (WP_REST_Request $req) {
-                $res = bv_meldinger_send(get_current_user_id(), (int) $req['mottaker_id'], (string) $req['tekst']);
+                $mottakere = $req['mottakere'] !== null
+                    ? array_map('intval', (array) $req['mottakere'])
+                    : ($req['mottaker_id'] ? array((int) $req['mottaker_id']) : array());
+                $res = bv_meldinger_send_til(get_current_user_id(), $mottakere, (string) $req['tekst']);
                 return is_wp_error($res) ? $res : new WP_REST_Response($res, 201);
             },
         ),
@@ -1432,14 +1796,24 @@ add_action('rest_api_init', function () {
         'methods'             => 'GET',
         'permission_callback' => $innlogget,
         'args'                => array(
-            'sok' => array('required' => true, 'type' => 'string'),
+            'sok'    => array('required' => true, 'type' => 'string'),
+            'utelat' => array('required' => false, 'type' => 'array', 'items' => array('type' => 'integer'), 'default' => array()),
         ),
         'callback'            => function (WP_REST_Request $req) {
             $bruker = get_current_user_id();
             if (!bv_meldinger_kan_starte($bruker)) {
                 return bv_meldinger_feil('ikke_lansert', 403);
             }
-            return rest_ensure_response(bv_meldinger_sok_mottakere($bruker, (string) $req['sok']));
+            return rest_ensure_response(bv_meldinger_sok_mottakere($bruker, (string) $req['sok'], (array) $req['utelat']));
+        },
+    ));
+
+    register_rest_route('bimverdi/v1', '/meldinger/(?P<id>\d+)/forlat', array(
+        'methods'             => 'POST',
+        'permission_callback' => $innlogget,
+        'callback'            => function (WP_REST_Request $req) {
+            $res = bv_meldinger_forlat(get_current_user_id(), (int) $req['id']);
+            return is_wp_error($res) ? $res : rest_ensure_response(array('forlatt' => true));
         },
     ));
 
@@ -1475,13 +1849,29 @@ add_action('rest_api_init', function () {
                 }
                 bv_meldinger_marker_lest($bruker, (int) $traad->id);
                 $motpart = bv_meldinger_motpart($traad, $bruker);
+                $meg     = bv_meldinger_deltaker((int) $traad->id, $bruker);
+                $deltakere = array();
+                foreach (bv_meldinger_deltakere((int) $traad->id) as $rad) {
+                    if ((int) $rad->user_id === $bruker) {
+                        continue;
+                    }
+                    $deltakere[] = array(
+                        'id'      => (int) $rad->user_id,
+                        'navn'    => bv_meldinger_navn((int) $rad->user_id),
+                        'foretak' => bv_meldinger_foretaksnavn((int) $rad->user_id),
+                        'forlatt' => $rad->forlatt !== null,
+                    );
+                }
                 return rest_ensure_response(array(
                     'traad_id'        => (int) $traad->id,
-                    'deltakere'       => bv_meldinger_andre_deltakere($traad, $bruker),
+                    'gruppe'          => bv_meldinger_er_gruppe($traad),
+                    'deltakere'       => $deltakere,
+                    'forlatt'         => $meg->forlatt !== null,
+                    'kan_skrive'      => !is_wp_error(bv_kan_skrive_i_traad($bruker, $traad)),
                     'motpart_id'      => $motpart,
                     'motpart_navn'    => bv_meldinger_navn($motpart),
                     'motpart_foretak' => bv_meldinger_foretaksnavn($motpart),
-                    'meldinger'       => bv_meldinger_i_traad((int) $traad->id),
+                    'meldinger'       => bv_meldinger_i_traad((int) $traad->id, (int) $meg->forlatt_melding_id),
                 ));
             },
         ),
@@ -1543,10 +1933,58 @@ add_action('template_redirect', function () {
 });
 
 /**
- * «Ny lukket melding» (/min-side/meldinger/ny/?til=ID) poster hit.
+ * «Ny lukket melding» med «Til»-felt (til[] = 1–3 mottakere) poster hit.
+ * Ved feil: tilbake til skjemaet med de samme mottakerne, feilet[] markerer
+ * dem som ikke kan nås, og teksten står igjen.
  */
 add_action('template_redirect', function () {
-    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || empty($_POST['bv_melding_ny'])) {
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || empty($_POST['bv_melding_ny']) || !isset($_POST['til']) || !is_array($_POST['til'])) {
+        return;
+    }
+
+    $bruker     = get_current_user_id();
+    $mottakere  = bv_meldinger_les_mottakere(wp_unslash($_POST['til']), $bruker);
+    $gjelder_id = (int) ($_POST['gjelder'] ?? 0);
+    $tilbake    = bv_meldinger_ny_url($mottakere, $gjelder_id);
+
+    if (!is_user_logged_in()) {
+        wp_safe_redirect(home_url('/logg-inn/?redirect_to=' . rawurlencode($tilbake)));
+        exit;
+    }
+    if (!wp_verify_nonce($_POST['_wpnonce'] ?? '', 'bv_melding_ny')) {
+        wp_safe_redirect(add_query_arg('bv_feil', 'utlopt', $tilbake));
+        exit;
+    }
+
+    // Flere enn 3 eller samme person to ganger kan bare komme fra en manipulert forespørsel.
+    $ra = array_map('intval', (array) wp_unslash($_POST['til']));
+    $res = (count($ra) > BIMVERDI_MELDINGER_MAKS_MOTTAKERE || count($ra) !== count(array_unique($ra)))
+        ? bv_meldinger_feil(count($ra) > BIMVERDI_MELDINGER_MAKS_MOTTAKERE ? 'for_mange_mottakere' : 'dobbel', 400)
+        : bv_meldinger_send_til($bruker, $mottakere, $_POST['tekst'] ?? '', $gjelder_id);
+
+    $utkast_nokkel = 'bv_meld_utkast_ny_' . $bruker . '_' . bv_meldinger_nokkel($mottakere);
+    if (is_wp_error($res)) {
+        set_transient($utkast_nokkel, wp_unslash((string) ($_POST['tekst'] ?? '')), 10 * MINUTE_IN_SECONDS);
+        $kode = str_replace('bv_melding_', '', $res->get_error_code());
+        $url  = add_query_arg('bv_feil', rawurlencode($kode), $tilbake);
+        $data = $res->get_error_data();
+        if (!empty($data['feilet'])) {
+            $url = add_query_arg('feilet', implode(',', array_map('intval', $data['feilet'])), $url);
+        }
+        wp_safe_redirect($url);
+        exit;
+    }
+
+    delete_transient($utkast_nokkel);
+    wp_safe_redirect(add_query_arg('sendt', '1', bv_meldinger_traad_url($res['traad_id'])) . '#siste');
+    exit;
+});
+
+/**
+ * «Ny lukket melding» til én mottaker (/min-side/meldinger/ny/?til=ID, v3-skjemaet) poster hit.
+ */
+add_action('template_redirect', function () {
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || empty($_POST['bv_melding_ny']) || (isset($_POST['til']) && is_array($_POST['til']))) {
         return;
     }
 
@@ -1600,14 +2038,39 @@ add_action('template_redirect', function () {
 });
 
 /**
+ * Bekreftet «Forlat samtalen» poster hit (krav 31 v4).
+ */
+add_action('template_redirect', function () {
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || empty($_POST['bv_melding_forlat'])) {
+        return;
+    }
+    $traad_id = (int) ($_POST['traad_id'] ?? 0);
+    if (!is_user_logged_in()) {
+        wp_safe_redirect(home_url('/logg-inn/'));
+        exit;
+    }
+    if (!wp_verify_nonce($_POST['_wpnonce'] ?? '', 'bv_melding_forlat_' . $traad_id)) {
+        wp_safe_redirect(add_query_arg('bv_feil', 'utlopt', bv_meldinger_traad_url($traad_id)));
+        exit;
+    }
+    $res = bv_meldinger_forlat(get_current_user_id(), $traad_id);
+    $url = home_url('/min-side/meldinger/');
+    wp_safe_redirect(is_wp_error($res) ? $url : add_query_arg('forlatt', '1', $url));
+    exit;
+});
+
+/**
  * /min-side/meldinger/ny/?til=ID: finnes samtalen allerede, gå rett til den.
+ * Bare uten flere mottakere (v3). Med flere viser ny-siden en lenke i stedet.
  */
 add_action('template_redirect', function () {
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET'
         || get_query_var('minside_route') !== 'meldinger/ny'
         || empty($_GET['til'])
+        || is_array($_GET['til'])
         || isset($_GET['bv_feil'])
-        || !is_user_logged_in()) {
+        || !is_user_logged_in()
+        || bv_meldinger_kan_flere(get_current_user_id())) {
         return;
     }
     $bruker = get_current_user_id();
