@@ -17,7 +17,7 @@ if (!defined('ABSPATH')) exit;
 $bruker_id = get_current_user_id();
 $liste_url = home_url('/min-side/meldinger/');
 
-if (!function_exists('bv_meldinger_sok_mottakere')) {
+if (!function_exists('bv_meldinger_sok_mottakere') || !bv_meldinger_klar()) {
     echo '<p>' . esc_html__('Lukkede meldinger er ikke tilgjengelig akkurat nå.', 'bimverdi') . '</p>';
     return;
 }
