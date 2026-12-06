@@ -209,7 +209,7 @@ if ($gruppe) {
                 <input type="hidden" name="bv_melding_forlat" value="1">
                 <input type="hidden" name="traad_id" value="<?php echo (int) $traad_id; ?>">
                 <p class="bv-samtale__bekreft-tekst">
-                    <?php esc_html_e('Forlate samtalen? Du får ikke flere meldinger herfra og kan ikke skrive mer. De andre ser at du har gått ut.', 'bimverdi'); ?>
+                    <?php esc_html_e('Forlate samtalen? Du får ikke flere meldinger herfra og kan ikke skrive mer. Det du har skrevet, blir stående. De andre ser at du har gått ut.', 'bimverdi'); ?>
                 </p>
                 <button type="submit" class="bv-btn bv-btn--primary px-6 py-2.5 text-sm font-semibold rounded-lg"><?php esc_html_e('Forlat', 'bimverdi'); ?></button>
                 <a class="bv-samtale__avbryt" href="<?php echo esc_url(bv_meldinger_traad_url($traad_id)); ?>"><?php esc_html_e('Avbryt', 'bimverdi'); ?></a>
