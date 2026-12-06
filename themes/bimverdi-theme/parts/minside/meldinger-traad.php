@@ -13,7 +13,7 @@ if (!defined('ABSPATH')) exit;
 
 $bruker_id = get_current_user_id();
 
-if (!function_exists('bv_meldinger_hent_traad')) {
+if (!function_exists('bv_meldinger_hent_traad') || !bv_meldinger_klar()) {
     echo '<p>' . esc_html__('Meldinger er ikke tilgjengelig akkurat nå.', 'bimverdi') . '</p>';
     return;
 }

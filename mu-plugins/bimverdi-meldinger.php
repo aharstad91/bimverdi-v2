@@ -25,6 +25,20 @@
  *   kan bare administratorer se startknappene og starte nye samtaler.
  *   Svar i eksisterende samtaler er alltid tillatt.
  *
+ * RUNDE C, DEL 1 (krav 31 v4, B-040): DATAMODELL FOR FLERE DELTAKERE
+ *   Hvem som er med i en samtale, ligger i wp_bimverdi_meldingsdeltakere (én rad
+ *   per person per samtale, med sist lest, skjult, forlatt og sist varslet).
+ *   «Én samtale per sett av deltakere» sikres av deltaker_nokkel (sorterte
+ *   bruker-id-er, f.eks. «12-45»). DB-versjon 4 migrerer eksisterende samtaler
+ *   til to deltakere hver, automatisk ved første sidevisning etter deploy
+ *   (bv_meldinger_oppgrader_db). Til migreringen er ferdig, svarer
+ *   bv_meldinger_klar() false, og meldingssidene sier «ikke tilgjengelig».
+ *   For brukerne er alt som i v3. Flere mottakere og «Forlat samtalen» kommer i del 2.
+ *
+ *   TILBAKERULLING: de gamle kolonnene (deltaker_a/b, skjult_a/b, lest_dato) og
+ *   den unike nøkkelen «par» står igjen og holdes oppdatert for samtaler mellom
+ *   to, så en revert av del 1 gir v3 uten tap. Fjernes når runde C er stabil.
+ *
  * @package BimVerdi
  */
 
@@ -32,7 +46,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-const BIMVERDI_MELDINGER_DB_VERSION  = '3'; // 2: skjult_a/skjult_b («Skjul samtale»). 3: gjelder_id (siden meldingen ble startet fra).
+const BIMVERDI_MELDINGER_DB_VERSION  = '4'; // 2: skjult_a/skjult_b («Skjul samtale»). 3: gjelder_id (siden meldingen ble startet fra). 4: deltakertabell (runde C).
 const BIMVERDI_MELDINGER_MAKS_TEGN   = 5000;
 const BIMVERDI_MELDINGER_MAKS_PER_TIME = 20;
 const BIMVERDI_MELDINGER_EPOST_PAUSE = 1800; // 30 min mellom e-poster per samtale og mottaker.
@@ -51,12 +65,27 @@ function bv_meldinger_tabell_meldinger() {
     return $wpdb->prefix . 'bimverdi_meldinger';
 }
 
+function bv_meldinger_tabell_deltakere() {
+    global $wpdb;
+    return $wpdb->prefix . 'bimverdi_meldingsdeltakere';
+}
+
 /**
- * Opprett tabellene. Én tråd per par: deltaker_a er alltid den laveste user_id.
+ * Er databasen migrert til gjeldende versjon? Alt som leser deltakertabellen,
+ * spør her først, så ingenting feiler i sekundene migreringen tar.
+ */
+function bv_meldinger_klar() {
+    return get_option('bimverdi_meldinger_db_version') === BIMVERDI_MELDINGER_DB_VERSION;
+}
+
+/**
+ * Tabellene slik de var til og med versjon 3. Én tråd per par: deltaker_a er
+ * alltid den laveste user_id. Brukes for nye installasjoner og eldre versjoner,
+ * før migreringen til versjon 4.
  *
  * @return void
  */
-function bv_meldinger_opprett_tabeller() {
+function bv_meldinger_opprett_tabeller_v3() {
     global $wpdb;
 
     $traader  = bv_meldinger_tabell_traader();
@@ -93,15 +122,195 @@ function bv_meldinger_opprett_tabeller() {
     require_once ABSPATH . 'wp-admin/includes/upgrade.php';
     dbDelta($sql_traader);
     dbDelta($sql_meldinger);
-
-    update_option('bimverdi_meldinger_db_version', BIMVERDI_MELDINGER_DB_VERSION);
 }
 
-add_action('init', function () {
-    if (get_option('bimverdi_meldinger_db_version') !== BIMVERDI_MELDINGER_DB_VERSION) {
-        bv_meldinger_opprett_tabeller();
+/**
+ * Migrering til versjon 4: deltakertabell og nøkkel per sett av deltakere.
+ *
+ * Kan kjøres flere ganger: hvert steg sjekker om det allerede er gjort.
+ * Bruker ikke dbDelta, så tabellnavnene kan byttes ut ved test mot
+ * midlertidige kopier. Rører ikke gamle kolonner eller data, bortsett fra at
+ * deltaker_a/deltaker_b får lov til å være NULL (samtaler med flere, del 2).
+ *
+ * Lest-status: en deltaker har lest alt til og med sist_lest_id. Har personen
+ * uleste meldinger fra den andre, settes sist_lest_id rett før den første
+ * uleste (de leste kommer alltid først, fordi lesing markerer hele tråden).
+ * Ellers settes den til siste melding i tråden. Ulest-tallet blir det samme.
+ *
+ * @param string $traader   Tabellnavn.
+ * @param string $meldinger Tabellnavn.
+ * @param string $deltakere Tabellnavn.
+ * @return array|string Tall fra kontrollen ved suksess, ellers feiltekst.
+ */
+function bv_meldinger_migrer_v4($traader, $meldinger, $deltakere) {
+    global $wpdb;
+
+    $kjor = function ($sql) use ($wpdb) {
+        $res = $wpdb->query($sql);
+        if ($res === false) {
+            throw new \RuntimeException(($wpdb->last_error !== '' ? $wpdb->last_error : 'ukjent databasefeil') . ' — ' . substr(preg_replace('/\s+/', ' ', $sql), 0, 160));
+        }
+        return $res;
+    };
+    $kolonne = function ($tabell, $navn) use ($wpdb) {
+        foreach ((array) $wpdb->get_results("SHOW COLUMNS FROM {$tabell}") as $k) {
+            if ($k->Field === $navn) {
+                return $k;
+            }
+        }
+        return null;
+    };
+    $har_indeks = function ($tabell, $navn) use ($wpdb) {
+        return (bool) $wpdb->get_results($wpdb->prepare("SHOW INDEX FROM {$tabell} WHERE Key_name = %s", $navn));
+    };
+
+    try {
+        // 1) Deltakertabellen.
+        $kjor("CREATE TABLE IF NOT EXISTS {$deltakere} (
+            traad_id bigint(20) unsigned NOT NULL,
+            user_id bigint(20) unsigned NOT NULL,
+            sist_lest_id bigint(20) unsigned NOT NULL DEFAULT 0,
+            skjult datetime NULL DEFAULT NULL,
+            forlatt datetime NULL DEFAULT NULL,
+            forlatt_melding_id bigint(20) unsigned NULL DEFAULT NULL,
+            sist_varslet datetime NULL DEFAULT NULL,
+            PRIMARY KEY  (traad_id, user_id),
+            KEY user_id (user_id)
+        ) " . $wpdb->get_charset_collate());
+
+        // 2) Nye kolonner i trådtabellen.
+        if (!$kolonne($traader, 'deltaker_nokkel')) {
+            $kjor("ALTER TABLE {$traader} ADD COLUMN deltaker_nokkel varchar(100) NULL DEFAULT NULL AFTER deltaker_b");
+        }
+        if (!$kolonne($traader, 'antall_deltakere')) {
+            $kjor("ALTER TABLE {$traader} ADD COLUMN antall_deltakere tinyint(3) unsigned NOT NULL DEFAULT 2 AFTER deltaker_nokkel");
+        }
+
+        // 3) Nye kolonner i meldingstabellen.
+        if (!$kolonne($meldinger, 'type')) {
+            $kjor("ALTER TABLE {$meldinger} ADD COLUMN type varchar(20) NOT NULL DEFAULT 'melding' AFTER avsender_id");
+        }
+        if (!$kolonne($meldinger, 'vekt')) {
+            $kjor("ALTER TABLE {$meldinger} ADD COLUMN vekt tinyint(3) unsigned NOT NULL DEFAULT 1 AFTER type");
+        }
+
+        // 4) To deltakere per eksisterende samtale. INSERT IGNORE: rader som finnes, står.
+        foreach (array('a', 'b') as $part) {
+            $kjor("INSERT IGNORE INTO {$deltakere} (traad_id, user_id, sist_lest_id, skjult)
+                SELECT t.id, t.deltaker_{$part},
+                    IFNULL((SELECT IFNULL(MIN(CASE WHEN m.avsender_id <> t.deltaker_{$part} AND m.lest_dato IS NULL THEN m.id END) - 1, MAX(m.id))
+                            FROM {$meldinger} m WHERE m.traad_id = t.id), 0),
+                    t.skjult_{$part}
+                FROM {$traader} t
+                WHERE t.deltaker_a IS NOT NULL AND t.deltaker_b IS NOT NULL");
+        }
+
+        // 5) Nøkkel per sett av deltakere. deltaker_a < deltaker_b, så «a-b» er sortert.
+        $kjor("UPDATE {$traader} SET deltaker_nokkel = CONCAT(deltaker_a, '-', deltaker_b), antall_deltakere = 2
+            WHERE deltaker_nokkel IS NULL AND deltaker_a IS NOT NULL AND deltaker_b IS NOT NULL");
+        if (!$har_indeks($traader, 'deltaker_nokkel')) {
+            $kjor("ALTER TABLE {$traader} ADD UNIQUE KEY deltaker_nokkel (deltaker_nokkel)");
+        }
+
+        // 6) Samtaler med flere har ikke deltaker_a/b. NULL er lov i den unike
+        //    nøkkelen «par», så den kan stå og fortsatt verne samtaler mellom to.
+        foreach (array('deltaker_a', 'deltaker_b') as $navn) {
+            $k = $kolonne($traader, $navn);
+            if ($k && $k->Null === 'NO') {
+                $kjor("ALTER TABLE {$traader} MODIFY {$navn} bigint(20) unsigned NULL DEFAULT NULL");
+            }
+        }
+
+        // 7) Kontroll.
+        $par = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$traader} WHERE deltaker_a IS NOT NULL AND deltaker_b IS NOT NULL");
+        $rader = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$deltakere} d INNER JOIN {$traader} t ON t.id = d.traad_id
+            WHERE t.deltaker_a IS NOT NULL AND t.deltaker_b IS NOT NULL AND d.user_id IN (t.deltaker_a, t.deltaker_b)");
+        $uten_nokkel = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$traader} WHERE deltaker_nokkel IS NULL AND deltaker_a IS NOT NULL");
+        if ($rader !== 2 * $par) {
+            throw new \RuntimeException(sprintf('%d deltakerrader for %d samtaler, ventet %d.', $rader, $par, 2 * $par));
+        }
+        if ($uten_nokkel !== 0) {
+            throw new \RuntimeException(sprintf('%d samtaler mangler deltaker_nokkel.', $uten_nokkel));
+        }
+
+        // Ulest før og etter (synlige samtaler). Avvik stopper ikke migreringen,
+        // men logges som ADVARSEL: feil ulest-tall er bedre enn nede meldinger.
+        $uleste_for = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$meldinger} m INNER JOIN {$traader} t ON t.id = m.traad_id
+            WHERE m.lest_dato IS NULL
+              AND ((m.avsender_id <> t.deltaker_a AND t.skjult_a IS NULL) OR (m.avsender_id <> t.deltaker_b AND t.skjult_b IS NULL))");
+        $uleste_etter = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$meldinger} m INNER JOIN {$deltakere} d ON d.traad_id = m.traad_id
+            WHERE m.avsender_id <> d.user_id AND m.id > d.sist_lest_id AND m.type = 'melding'
+              AND d.skjult IS NULL AND d.forlatt IS NULL");
+
+        return array(
+            'samtaler'     => $par,
+            'deltakere'    => $rader,
+            'uleste_for'   => $uleste_for,
+            'uleste_etter' => $uleste_etter,
+        );
+    } catch (\Throwable $e) {
+        return $e->getMessage();
     }
-}, 5);
+}
+
+/**
+ * Oppgrader databasen ved versjonsbytte. Kjøres på init, én gang.
+ *
+ * Lås (GET_LOCK) hindrer at to samtidige sidevisninger migrerer samtidig.
+ * Feiler migreringen, logges det, og neste forsøk kommer etter 10 minutter.
+ * Versjonen settes først når kontrollen er bestått.
+ *
+ * @return void
+ */
+function bv_meldinger_oppgrader_db() {
+    global $wpdb;
+
+    if (bv_meldinger_klar() || get_transient('bv_meldinger_migrering_pause')) {
+        return;
+    }
+
+    $las = 'bv_meldinger_db_' . $wpdb->prefix;
+    if ((int) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 0)', $las)) !== 1) {
+        return; // En annen sidevisning migrerer nå.
+    }
+
+    try {
+        // Les versjonen rett fra databasen: en annen sidevisning kan ha blitt ferdig.
+        $versjon = (string) $wpdb->get_var($wpdb->prepare(
+            "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s",
+            'bimverdi_meldinger_db_version'
+        ));
+        if ($versjon === BIMVERDI_MELDINGER_DB_VERSION) {
+            wp_cache_delete('bimverdi_meldinger_db_version', 'options');
+            wp_cache_delete('alloptions', 'options');
+            return;
+        }
+
+        if ($versjon === '' || (int) $versjon < 3) {
+            bv_meldinger_opprett_tabeller_v3();
+        }
+
+        $res = bv_meldinger_migrer_v4(bv_meldinger_tabell_traader(), bv_meldinger_tabell_meldinger(), bv_meldinger_tabell_deltakere());
+        if (!is_array($res)) {
+            set_transient('bv_meldinger_migrering_pause', 1, 10 * MINUTE_IN_SECONDS);
+            error_log('[bv-meldinger] MIGRERING FEILET (versjon ' . ($versjon !== '' ? $versjon : 'ingen') . ' → 4): ' . $res);
+            return;
+        }
+
+        update_option('bimverdi_meldinger_db_version', BIMVERDI_MELDINGER_DB_VERSION);
+        error_log(sprintf(
+            '[bv-meldinger] MIGRERT til versjon 4: %d samtaler, %d deltakerrader, uleste før/etter %d/%d.',
+            $res['samtaler'], $res['deltakere'], $res['uleste_for'], $res['uleste_etter']
+        ));
+        if ($res['uleste_for'] !== $res['uleste_etter']) {
+            error_log('[bv-meldinger] ADVARSEL: ulest-tallet endret seg i migreringen.');
+        }
+    } finally {
+        $wpdb->query($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $las));
+    }
+}
+
+add_action('init', 'bv_meldinger_oppgrader_db', 5);
 
 /* =========================================================================
  * HJELPERE
@@ -152,18 +361,130 @@ function bv_meldinger_foretaksnavn($user_id) {
 }
 
 /**
+ * Sorterte, unike bruker-id-er (> 0).
+ *
+ * @param int[] $ids
+ * @return int[]
+ */
+function bv_meldinger_sorter_ids(array $ids) {
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids), function ($id) {
+        return $id > 0;
+    })));
+    sort($ids, SORT_NUMERIC);
+    return $ids;
+}
+
+/**
+ * Nøkkelen for et sett av deltakere, f.eks. «12-45-78».
+ *
+ * @param int[] $ids
+ * @return string
+ */
+function bv_meldinger_nokkel(array $ids) {
+    return implode('-', bv_meldinger_sorter_ids($ids));
+}
+
+/**
+ * Den aktive samtalen mellom nøyaktig disse deltakerne, eller null.
+ * En samtale noen har forlatt, har ingen nøkkel og finnes ikke her (del 2).
+ *
+ * @param int[] $ids Alle deltakerne, avsender inkludert.
+ */
+function bv_meldinger_traad_for_sett(array $ids) {
+    global $wpdb;
+    $ids = bv_meldinger_sorter_ids($ids);
+    if (count($ids) < 2 || !bv_meldinger_klar()) {
+        return null;
+    }
+    $tabell = bv_meldinger_tabell_traader();
+    return $wpdb->get_row($wpdb->prepare(
+        "SELECT * FROM {$tabell} WHERE deltaker_nokkel = %s",
+        bv_meldinger_nokkel($ids)
+    ));
+}
+
+/**
  * Tråden mellom to brukere, eller null.
  */
 function bv_meldinger_traad_for_par($bruker_1, $bruker_2) {
+    return bv_meldinger_traad_for_sett(array($bruker_1, $bruker_2));
+}
+
+/**
+ * Deltakerradene i en tråd, sortert på bruker-id.
+ *
+ * @return object[] Rader med traad_id, user_id, sist_lest_id, skjult, forlatt, forlatt_melding_id, sist_varslet.
+ */
+function bv_meldinger_deltakere($traad_id) {
     global $wpdb;
-    $a = min((int) $bruker_1, (int) $bruker_2);
-    $b = max((int) $bruker_1, (int) $bruker_2);
-    $tabell = bv_meldinger_tabell_traader();
-    return $wpdb->get_row($wpdb->prepare(
-        "SELECT * FROM {$tabell} WHERE deltaker_a = %d AND deltaker_b = %d",
-        $a,
-        $b
+    if (!bv_meldinger_klar()) {
+        return array();
+    }
+    $tabell = bv_meldinger_tabell_deltakere();
+    return (array) $wpdb->get_results($wpdb->prepare(
+        "SELECT * FROM {$tabell} WHERE traad_id = %d ORDER BY user_id ASC",
+        (int) $traad_id
     ));
+}
+
+/**
+ * Én deltakerrad, eller null.
+ */
+function bv_meldinger_deltaker($traad_id, $user_id) {
+    foreach (bv_meldinger_deltakere($traad_id) as $rad) {
+        if ((int) $rad->user_id === (int) $user_id) {
+            return $rad;
+        }
+    }
+    return null;
+}
+
+/**
+ * Finn samtalen mellom nøyaktig disse deltakerne, eller lag den.
+ * Sørger alltid for at alle har en deltakerrad.
+ *
+ * INSERT IGNORE på den unike deltaker_nokkel: to samtidige førstemeldinger
+ * gir fortsatt bare én tråd. Samtaler mellom to fyller også deltaker_a/b
+ * (gamle kolonner, holder den unike nøkkelen «par» og en revert gyldig).
+ *
+ * @param int[] $ids Alle deltakerne, avsender inkludert.
+ * @return object|WP_Error Tråden.
+ */
+function bv_meldinger_traad_finn_eller_lag(array $ids) {
+    global $wpdb;
+    $ids = bv_meldinger_sorter_ids($ids);
+    if (count($ids) < 2) {
+        return bv_meldinger_feil('lagring', 500);
+    }
+
+    $traader = bv_meldinger_tabell_traader();
+    $traad   = bv_meldinger_traad_for_sett($ids);
+
+    if (!$traad) {
+        $na    = current_time('mysql', true);
+        $er_par = count($ids) === 2;
+        $wpdb->query($wpdb->prepare(
+            "INSERT IGNORE INTO {$traader} (deltaker_a, deltaker_b, deltaker_nokkel, antall_deltakere, opprettet, siste_melding)
+             VALUES (" . ($er_par ? '%d, %d' : 'NULL, NULL') . ", %s, %d, %s, %s)",
+            array_merge($er_par ? $ids : array(), array(bv_meldinger_nokkel($ids), count($ids), $na, $na))
+        ));
+        $traad = bv_meldinger_traad_for_sett($ids);
+        if (!$traad) {
+            error_log(sprintf('[bv-meldinger] FEILET å lage tråd for %s: %s', bv_meldinger_nokkel($ids), $wpdb->last_error));
+            return bv_meldinger_feil('lagring', 500);
+        }
+    }
+
+    $deltakere = bv_meldinger_tabell_deltakere();
+    foreach ($ids as $id) {
+        $wpdb->query($wpdb->prepare(
+            "INSERT IGNORE INTO {$deltakere} (traad_id, user_id) VALUES (%d, %d)",
+            (int) $traad->id,
+            $id
+        ));
+    }
+
+    return $traad;
 }
 
 /**
@@ -176,21 +497,34 @@ function bv_meldinger_hent_traad($traad_id) {
 }
 
 /**
- * Er brukeren part i tråden?
+ * Er brukeren deltaker i tråden (kan lese den)?
  */
 function bv_meldinger_er_deltaker($traad, $user_id) {
-    if (!$traad) {
-        return false;
-    }
     $user_id = (int) $user_id;
-    return $user_id > 0 && ((int) $traad->deltaker_a === $user_id || (int) $traad->deltaker_b === $user_id);
+    return $traad && $user_id > 0 && bv_meldinger_deltaker((int) $traad->id, $user_id) !== null;
 }
 
 /**
- * Den andre parten i tråden.
+ * Bruker-id-ene til de andre deltakerne, sortert.
+ *
+ * @return int[]
+ */
+function bv_meldinger_andre_deltakere($traad, $user_id) {
+    $ut = array();
+    foreach (bv_meldinger_deltakere((int) $traad->id) as $rad) {
+        if ((int) $rad->user_id !== (int) $user_id) {
+            $ut[] = (int) $rad->user_id;
+        }
+    }
+    return $ut;
+}
+
+/**
+ * Den andre parten i en tråd mellom to (i en tråd med flere: den første av de andre).
  */
 function bv_meldinger_motpart($traad, $user_id) {
-    return ((int) $traad->deltaker_a === (int) $user_id) ? (int) $traad->deltaker_b : (int) $traad->deltaker_a;
+    $andre = bv_meldinger_andre_deltakere($traad, $user_id);
+    return $andre ? $andre[0] : 0;
 }
 
 /**
@@ -200,7 +534,7 @@ function bv_meldinger_har_skrevet_i($traad_id, $user_id) {
     global $wpdb;
     $tabell = bv_meldinger_tabell_meldinger();
     return (bool) $wpdb->get_var($wpdb->prepare(
-        "SELECT 1 FROM {$tabell} WHERE traad_id = %d AND avsender_id = %d LIMIT 1",
+        "SELECT 1 FROM {$tabell} WHERE traad_id = %d AND avsender_id = %d AND type = 'melding' LIMIT 1",
         (int) $traad_id,
         (int) $user_id
     ));
@@ -242,6 +576,8 @@ function bv_meldinger_feiltekst($kode, $mottaker_id = 0) {
             return 'Fant ikke samtalen.';
         case 'ikke_lansert':
             return 'Lukkede meldinger er ikke åpnet for alle ennå.';
+        case 'ikke_klar':
+            return 'Lukkede meldinger er ikke tilgjengelig akkurat nå. Prøv igjen om litt.';
         default:
             return 'Meldingen ble ikke sendt. Prøv igjen.';
     }
@@ -273,6 +609,9 @@ function bv_kan_sende_melding($avsender_id, $mottaker_id) {
     if ($avsender_id <= 0) {
         return bv_meldinger_feil('ikke_innlogget', 401);
     }
+    if (!bv_meldinger_klar()) {
+        return bv_meldinger_feil('ikke_klar', 503);
+    }
     if (!bv_meldinger_kan_bruke($avsender_id)) {
         return bv_meldinger_feil('mangler_foretak');
     }
@@ -294,9 +633,11 @@ function bv_kan_sende_melding($avsender_id, $mottaker_id) {
         }
     }
 
+    // Vekt: 1 per melding i dag. I del 2 veier første melding i en ny samtale
+    // én per mottaker, og systemlinjer («har forlatt samtalen») 0.
     $tabell = bv_meldinger_tabell_meldinger();
     $siste_time = (int) $wpdb->get_var($wpdb->prepare(
-        "SELECT COUNT(*) FROM {$tabell} WHERE avsender_id = %d AND opprettet > %s",
+        "SELECT COALESCE(SUM(vekt), 0) FROM {$tabell} WHERE avsender_id = %d AND opprettet > %s",
         $avsender_id,
         gmdate('Y-m-d H:i:s', time() - HOUR_IN_SECONDS)
     ));
@@ -355,64 +696,82 @@ function bv_meldinger_send($avsender_id, $mottaker_id, $tekst, $gjelder_id = 0) 
         return bv_meldinger_feil('ikke_lansert', 403);
     }
 
-    $na = current_time('mysql', true);
-    $a  = min((int) $avsender_id, (int) $mottaker_id);
-    $b  = max((int) $avsender_id, (int) $mottaker_id);
-
-    $traader = bv_meldinger_tabell_traader();
-    // INSERT IGNORE: to samtidige førstemeldinger gir fortsatt bare én tråd.
-    $wpdb->query($wpdb->prepare(
-        "INSERT IGNORE INTO {$traader} (deltaker_a, deltaker_b, opprettet, siste_melding) VALUES (%d, %d, %s, %s)",
-        $a,
-        $b,
-        $na,
-        $na
-    ));
-    $traad = bv_meldinger_traad_for_par($a, $b);
-    if (!$traad) {
-        error_log(sprintf('[bv-meldinger] FEILET å lage tråd for %d og %d: %s', $a, $b, $wpdb->last_error));
-        return bv_meldinger_feil('lagring', 500);
+    $traad = bv_meldinger_traad_finn_eller_lag(array($avsender_id, $mottaker_id));
+    if (is_wp_error($traad)) {
+        return $traad;
     }
+
+    return bv_meldinger_lagre($traad, $avsender_id, $tekst, $gjelder_id);
+}
+
+/**
+ * Lagre en ferdig sjekket melding i tråden, og varsle de andre aktive deltakerne.
+ *
+ * @param object $traad
+ * @param int    $avsender_id
+ * @param string $tekst      Renset tekst.
+ * @param int    $gjelder_id Gyldig «Gjelder»-side eller 0.
+ * @param int    $vekt       Hvor mye meldingen teller mot grensen per time.
+ * @return array|WP_Error ['traad_id' => int, 'melding_id' => int]
+ */
+function bv_meldinger_lagre($traad, $avsender_id, $tekst, $gjelder_id = 0, $vekt = 1) {
+    global $wpdb;
+
+    $na       = current_time('mysql', true);
+    $traad_id = (int) $traad->id;
 
     $ok = $wpdb->insert(
         bv_meldinger_tabell_meldinger(),
         array(
-            'traad_id'    => (int) $traad->id,
+            'traad_id'    => $traad_id,
             'avsender_id' => (int) $avsender_id,
+            'type'        => 'melding',
+            'vekt'        => (int) $vekt,
             'tekst'       => $tekst,
             'opprettet'   => $na,
             'gjelder_id'  => $gjelder_id ?: null,
         ),
-        array('%d', '%d', '%s', '%s', '%d')
+        array('%d', '%d', '%s', '%d', '%s', '%s', '%d')
     );
     if (!$ok) {
-        error_log(sprintf('[bv-meldinger] FEILET å lagre melding i tråd %d: %s', $traad->id, $wpdb->last_error));
+        error_log(sprintf('[bv-meldinger] FEILET å lagre melding i tråd %d: %s', $traad_id, $wpdb->last_error));
         return bv_meldinger_feil('lagring', 500);
     }
     $melding_id = (int) $wpdb->insert_id;
 
-    // Ny melding gjør samtalen synlig igjen for den som har skjult den (krav 31 v2).
+    // Ny melding gjør samtalen synlig igjen for alle som har skjult den (krav 31 v2).
+    // skjult_a/skjult_b: gamle kolonner, holdes like for en eventuell revert.
     $wpdb->query($wpdb->prepare(
-        "UPDATE {$traader} SET siste_melding = %s, skjult_a = NULL, skjult_b = NULL WHERE id = %d",
+        "UPDATE " . bv_meldinger_tabell_traader() . " SET siste_melding = %s, skjult_a = NULL, skjult_b = NULL WHERE id = %d",
         $na,
-        (int) $traad->id
+        $traad_id
+    ));
+    $wpdb->query($wpdb->prepare(
+        "UPDATE " . bv_meldinger_tabell_deltakere() . " SET skjult = NULL WHERE traad_id = %d AND forlatt IS NULL",
+        $traad_id
     ));
 
     // Varsling skal aldri gjøre at en lagret melding rapporteres som feilet.
-    try {
-        if (function_exists('bv_varsel_opprett')) {
-            bv_varsel_opprett((int) $mottaker_id, 'ny_melding', array(
-                'traad_id'    => (int) $traad->id,
-                'avsender_id' => (int) $avsender_id,
-                'melding_id'  => $melding_id,
-            ));
+    foreach (bv_meldinger_deltakere($traad_id) as $rad) {
+        $mottaker_id = (int) $rad->user_id;
+        if ($mottaker_id === (int) $avsender_id || $rad->forlatt !== null) {
+            continue;
         }
-        bv_meldinger_epost((int) $mottaker_id, (int) $avsender_id, (int) $traad->id, $gjelder_id);
-    } catch (\Throwable $e) {
-        error_log('[bv-meldinger] Varsling feilet for melding ' . $melding_id . ': ' . $e->getMessage());
+        try {
+            if (function_exists('bv_varsel_opprett')) {
+                bv_varsel_opprett($mottaker_id, 'ny_melding', array(
+                    'traad_id'    => $traad_id,
+                    'avsender_id' => (int) $avsender_id,
+                    'melding_id'  => $melding_id,
+                ));
+            }
+            bv_meldinger_epost($mottaker_id, (int) $avsender_id, $traad_id, $gjelder_id);
+        } catch (\Throwable $e) {
+            error_log('[bv-meldinger] Varsling feilet for melding ' . $melding_id . ' til bruker ' . $mottaker_id . ': ' . $e->getMessage());
+        }
     }
 
-    return array('traad_id' => (int) $traad->id, 'melding_id' => $melding_id);
+    return array('traad_id' => $traad_id, 'melding_id' => $melding_id);
 }
 
 /**
@@ -499,19 +858,23 @@ function bv_meldinger_traader($user_id) {
     global $wpdb;
 
     $user_id   = (int) $user_id;
+    if ($user_id <= 0 || !bv_meldinger_klar()) {
+        return array();
+    }
     $traader   = bv_meldinger_tabell_traader();
     $meldinger = bv_meldinger_tabell_meldinger();
+    $deltakere = bv_meldinger_tabell_deltakere();
 
     $rader = $wpdb->get_results($wpdb->prepare(
         "SELECT t.*,
-            (SELECT m.tekst FROM {$meldinger} m WHERE m.traad_id = t.id ORDER BY m.opprettet DESC, m.id DESC LIMIT 1) AS siste_tekst,
-            (SELECT m.avsender_id FROM {$meldinger} m WHERE m.traad_id = t.id ORDER BY m.opprettet DESC, m.id DESC LIMIT 1) AS siste_avsender,
-            (SELECT COUNT(*) FROM {$meldinger} m WHERE m.traad_id = t.id AND m.avsender_id <> %d AND m.lest_dato IS NULL) AS uleste
-         FROM {$traader} t
-         WHERE (t.deltaker_a = %d AND t.skjult_a IS NULL) OR (t.deltaker_b = %d AND t.skjult_b IS NULL)
+            (SELECT m.tekst FROM {$meldinger} m WHERE m.traad_id = t.id AND m.type = 'melding' ORDER BY m.opprettet DESC, m.id DESC LIMIT 1) AS siste_tekst,
+            (SELECT m.avsender_id FROM {$meldinger} m WHERE m.traad_id = t.id AND m.type = 'melding' ORDER BY m.opprettet DESC, m.id DESC LIMIT 1) AS siste_avsender,
+            (SELECT COUNT(*) FROM {$meldinger} m WHERE m.traad_id = t.id AND m.type = 'melding' AND m.avsender_id <> %d AND m.id > d.sist_lest_id) AS uleste
+         FROM {$deltakere} d
+         INNER JOIN {$traader} t ON t.id = d.traad_id
+         WHERE d.user_id = %d AND d.skjult IS NULL AND d.forlatt IS NULL
          ORDER BY t.siste_melding DESC
          LIMIT 200",
-        $user_id,
         $user_id,
         $user_id
     ));
@@ -521,6 +884,7 @@ function bv_meldinger_traader($user_id) {
         $motpart = bv_meldinger_motpart($rad, $user_id);
         $ut[] = array(
             'traad_id'      => (int) $rad->id,
+            'deltakere'     => bv_meldinger_andre_deltakere($rad, $user_id),
             'motpart_id'    => $motpart,
             'motpart_navn'  => bv_meldinger_navn($motpart),
             'motpart_foretak' => bv_meldinger_foretaksnavn($motpart),
@@ -550,6 +914,7 @@ function bv_meldinger_i_traad($traad_id) {
     foreach ((array) $rader as $rad) {
         $ut[] = array(
             'id'          => (int) $rad->id,
+            'type'        => isset($rad->type) ? (string) $rad->type : 'melding',
             'avsender_id' => (int) $rad->avsender_id,
             'avsender'    => bv_meldinger_navn($rad->avsender_id),
             'foretak'     => bv_meldinger_foretaksnavn($rad->avsender_id),
@@ -563,11 +928,24 @@ function bv_meldinger_i_traad($traad_id) {
 }
 
 /**
- * Marker motpartens meldinger i tråden som lest, og tilhørende varsler.
+ * Marker tråden som lest for brukeren (sist_lest_id = siste melding), og
+ * tilhørende varsler. Lest-status er per deltaker.
  */
 function bv_meldinger_marker_lest($user_id, $traad_id) {
     global $wpdb;
+    if (!bv_meldinger_klar()) {
+        return;
+    }
     $tabell = bv_meldinger_tabell_meldinger();
+    $wpdb->query($wpdb->prepare(
+        "UPDATE " . bv_meldinger_tabell_deltakere() . "
+         SET sist_lest_id = GREATEST(sist_lest_id, IFNULL((SELECT MAX(m.id) FROM {$tabell} m WHERE m.traad_id = %d), 0))
+         WHERE traad_id = %d AND user_id = %d",
+        (int) $traad_id,
+        (int) $traad_id,
+        (int) $user_id
+    ));
+    // Gammel kolonne lest_dato: holdes lik for en eventuell revert (gir mening bare mellom to).
     $wpdb->query($wpdb->prepare(
         "UPDATE {$tabell} SET lest_dato = %s WHERE traad_id = %d AND avsender_id <> %d AND lest_dato IS NULL",
         current_time('mysql', true),
@@ -585,18 +963,18 @@ function bv_meldinger_marker_lest($user_id, $traad_id) {
 function bv_meldinger_antall_uleste($user_id) {
     global $wpdb;
     $user_id = (int) $user_id;
-    if ($user_id <= 0) {
+    if ($user_id <= 0 || !bv_meldinger_klar()) {
         return 0;
     }
-    $traader   = bv_meldinger_tabell_traader();
+    $deltakere = bv_meldinger_tabell_deltakere();
     $meldinger = bv_meldinger_tabell_meldinger();
     return (int) $wpdb->get_var($wpdb->prepare(
         "SELECT COUNT(*) FROM {$meldinger} m
-         INNER JOIN {$traader} t ON t.id = m.traad_id
-         WHERE ((t.deltaker_a = %d AND t.skjult_a IS NULL) OR (t.deltaker_b = %d AND t.skjult_b IS NULL))
+         INNER JOIN {$deltakere} d ON d.traad_id = m.traad_id
+         WHERE d.user_id = %d AND d.skjult IS NULL AND d.forlatt IS NULL
            AND m.avsender_id <> %d
-           AND m.lest_dato IS NULL",
-        $user_id,
+           AND m.type = 'melding'
+           AND m.id > d.sist_lest_id",
         $user_id,
         $user_id
     ));
@@ -670,7 +1048,7 @@ function bv_meldinger_knapp_tilstand($avsender_id, $mottaker_id, $gjelder_id = 0
     $mottaker_id = (int) $mottaker_id;
     $skjult      = array('tilstand' => 'skjult', 'url' => '');
 
-    if ($mottaker_id <= 0 || !bv_meldinger_start_synlig()) {
+    if ($mottaker_id <= 0 || !bv_meldinger_start_synlig() || !bv_meldinger_klar()) {
         return $skjult;
     }
 
@@ -810,12 +1188,22 @@ function bv_meldinger_skjul($user_id, $traad_id) {
     if (!bv_meldinger_er_deltaker($traad, $user_id)) {
         return bv_meldinger_feil('fant_ikke_traad', 404);
     }
-    $kolonne = ((int) $traad->deltaker_a === (int) $user_id) ? 'skjult_a' : 'skjult_b';
+    $na = current_time('mysql', true);
     $wpdb->query($wpdb->prepare(
-        "UPDATE " . bv_meldinger_tabell_traader() . " SET {$kolonne} = %s WHERE id = %d",
-        current_time('mysql', true),
-        (int) $traad->id
+        "UPDATE " . bv_meldinger_tabell_deltakere() . " SET skjult = %s WHERE traad_id = %d AND user_id = %d",
+        $na,
+        (int) $traad->id,
+        (int) $user_id
     ));
+    // Gamle kolonner skjult_a/skjult_b: holdes like for en eventuell revert.
+    if ((int) $traad->deltaker_a === (int) $user_id || (int) $traad->deltaker_b === (int) $user_id) {
+        $kolonne = ((int) $traad->deltaker_a === (int) $user_id) ? 'skjult_a' : 'skjult_b';
+        $wpdb->query($wpdb->prepare(
+            "UPDATE " . bv_meldinger_tabell_traader() . " SET {$kolonne} = %s WHERE id = %d",
+            $na,
+            (int) $traad->id
+        ));
+    }
     bv_meldinger_marker_lest((int) $user_id, (int) $traad->id);
     return true;
 }
@@ -823,10 +1211,11 @@ function bv_meldinger_skjul($user_id, $traad_id) {
 /* =========================================================================
  * OPPRYDDING (krav 31, avklart 21.11.2026, står i personvernerklæringen)
  *
- *   - Samtaler begge parter har skjult, slettes 30 dager etter siste skjuling.
+ *   - Samtaler alle deltakerne har skjult eller forlatt, slettes 30 dager
+ *     etter at den siste gjorde det.
  *   - Alle samtaler slettes senest 3 år etter siste melding.
  *
- * Sletter tråd, meldinger og tilhørende 'ny_melding'-varsler for godt.
+ * Sletter tråd, deltakere, meldinger og tilhørende 'ny_melding'-varsler for godt.
  * Kjøres daglig via WP-cron. Tørrkjøring: wp eval 'print_r(bv_meldinger_opprydding(true));'
  * ========================================================================= */
 
@@ -841,22 +1230,34 @@ const BIMVERDI_MELDINGER_MAKS_AAR     = 3;
  */
 function bv_meldinger_opprydding($torr = false) {
     global $wpdb;
+    $resultat = array('traader' => 0, 'meldinger' => 0, 'varsler' => 0, 'torr' => (bool) $torr);
+    if (!bv_meldinger_klar()) {
+        return $resultat;
+    }
+
     $traader   = bv_meldinger_tabell_traader();
     $meldinger = bv_meldinger_tabell_meldinger();
+    $deltakere = bv_meldinger_tabell_deltakere();
     $na        = time();
     $skjult_grense = gmdate('Y-m-d H:i:s', $na - BIMVERDI_MELDINGER_SKJULT_DAGER * DAY_IN_SECONDS);
     $alder_grense  = gmdate('Y-m-d H:i:s', strtotime('-' . BIMVERDI_MELDINGER_MAKS_AAR . ' years', $na));
 
+    // Ute av innboksen for alle = hver deltaker har skjult (skjult) eller forlatt (forlatt).
     $ider = array_map('intval', (array) $wpdb->get_col($wpdb->prepare(
-        "SELECT id FROM {$traader}
-         WHERE (skjult_a IS NOT NULL AND skjult_b IS NOT NULL AND GREATEST(skjult_a, skjult_b) < %s)
-            OR siste_melding < %s
+        "SELECT t.id FROM {$traader} t
+         WHERE t.siste_melding < %s
+            OR t.id IN (
+                SELECT d.traad_id FROM {$deltakere} d
+                GROUP BY d.traad_id
+                HAVING SUM(d.skjult IS NULL AND d.forlatt IS NULL) = 0
+                   AND MAX(COALESCE(d.forlatt, d.skjult)) < %s
+            )
          LIMIT 1000",
-        $skjult_grense,
-        $alder_grense
+        $alder_grense,
+        $skjult_grense
     )));
 
-    $resultat = array('traader' => count($ider), 'meldinger' => 0, 'varsler' => 0, 'torr' => (bool) $torr);
+    $resultat['traader'] = count($ider);
     if (!$ider) {
         return $resultat;
     }
@@ -883,6 +1284,7 @@ function bv_meldinger_opprydding($torr = false) {
     if ($varsel_tabell !== '') {
         $wpdb->query("DELETE FROM {$varsel_tabell} WHERE {$varsel_where}");
     }
+    $wpdb->query("DELETE FROM {$deltakere} WHERE traad_id IN ({$liste})");
     $wpdb->query("DELETE FROM {$traader} WHERE id IN ({$liste})");
 
     error_log(sprintf(
@@ -927,8 +1329,13 @@ function bv_meldinger_epost($mottaker_id, $avsender_id, $traad_id, $gjelder_id =
         return false;
     }
 
-    $pause_nokkel = 'bv_meld_epost_' . (int) $traad_id . '_' . (int) $mottaker_id;
-    if (get_transient($pause_nokkel)) {
+    // Pause per samtale og mottaker: sist_varslet i deltakertabellen. Den gamle
+    // transienten sjekkes også, så overgangen ikke gir en ekstra e-post.
+    global $wpdb;
+    $deltaker = bv_meldinger_deltaker($traad_id, $mottaker_id);
+    $grense   = gmdate('Y-m-d H:i:s', time() - BIMVERDI_MELDINGER_EPOST_PAUSE);
+    if (($deltaker && $deltaker->sist_varslet !== null && $deltaker->sist_varslet > $grense)
+        || get_transient('bv_meld_epost_' . (int) $traad_id . '_' . (int) $mottaker_id)) {
         error_log(sprintf('[bv-meldinger] PAUSE: e-post til bruker %d for tråd %d sendt siste 30 min.', $mottaker_id, $traad_id));
         return false;
     }
@@ -972,7 +1379,12 @@ function bv_meldinger_epost($mottaker_id, $avsender_id, $traad_id, $gjelder_id =
     $ok = wp_mail($mottaker->user_email, $emne, $html, array('Content-Type: text/html; charset=UTF-8'));
 
     if ($ok) {
-        set_transient($pause_nokkel, 1, BIMVERDI_MELDINGER_EPOST_PAUSE);
+        $wpdb->query($wpdb->prepare(
+            "UPDATE " . bv_meldinger_tabell_deltakere() . " SET sist_varslet = %s WHERE traad_id = %d AND user_id = %d",
+            current_time('mysql', true),
+            (int) $traad_id,
+            (int) $mottaker_id
+        ));
         error_log(sprintf('[bv-meldinger] SENDT e-post til bruker %d for tråd %d.', $mottaker_id, $traad_id));
     } else {
         error_log(sprintf('[bv-meldinger] FEILET e-post til bruker %d for tråd %d — meldingen er lagret uansett.', $mottaker_id, $traad_id));
@@ -996,6 +1408,9 @@ add_action('rest_api_init', function () {
             'methods'             => 'GET',
             'permission_callback' => $innlogget,
             'callback'            => function () {
+                if (!bv_meldinger_klar()) {
+                    return bv_meldinger_feil('ikke_klar', 503);
+                }
                 return rest_ensure_response(bv_meldinger_traader(get_current_user_id()));
             },
         ),
@@ -1051,6 +1466,9 @@ add_action('rest_api_init', function () {
             'permission_callback' => $innlogget,
             'callback'            => function (WP_REST_Request $req) {
                 $bruker = get_current_user_id();
+                if (!bv_meldinger_klar()) {
+                    return bv_meldinger_feil('ikke_klar', 503);
+                }
                 $traad  = bv_meldinger_hent_traad((int) $req['id']);
                 if (!bv_meldinger_er_deltaker($traad, $bruker)) {
                     return bv_meldinger_feil('fant_ikke_traad', 404);
@@ -1059,6 +1477,7 @@ add_action('rest_api_init', function () {
                 $motpart = bv_meldinger_motpart($traad, $bruker);
                 return rest_ensure_response(array(
                     'traad_id'        => (int) $traad->id,
+                    'deltakere'       => bv_meldinger_andre_deltakere($traad, $bruker),
                     'motpart_id'      => $motpart,
                     'motpart_navn'    => bv_meldinger_navn($motpart),
                     'motpart_foretak' => bv_meldinger_foretaksnavn($motpart),
