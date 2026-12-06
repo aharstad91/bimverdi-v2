@@ -12,7 +12,7 @@
  *   Mens gaten er låst, sendes e-post bare til administratorer. Alle andre
  *   hoppes over med logglinje [bv-meldinger]. Åpning er et bevisst steg:
  *       wp option update bimverdi_meldinger_epost_apen 1
- *   Option, ikke konstant: wp-config.php kan ikke endres via bard-gaten.
+ *   Option, ikke konstant: konfigurasjonsfila til WordPress kan ikke endres via bard-gaten.
  *   Lokalt maskerer _local-email-blocker.php leveranser uansett.
  *   Alt annet enn strengen '1' = låst.
  *
@@ -1165,7 +1165,7 @@ function bv_meldinger_sok_mottakere($avsender_id, $sok) {
         $treff[] = array(
             'id'      => $id,
             'navn'    => bv_meldinger_navn($id),
-            // Rå tekst (get_the_title gir HTML-entiteter som &#8211;). Escapes ved utskrift.
+            // Rå tekst (get_the_title gir HTML-entiteter, f.eks. tankestrek som tallkode). Escapes ved utskrift.
             'foretak' => $foretak_id ? html_entity_decode((string) get_the_title($foretak_id), ENT_QUOTES, 'UTF-8') : '',
         );
     }
