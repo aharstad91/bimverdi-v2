@@ -26,6 +26,8 @@ plugins/*
 !plugins/bv-lenkevakt/**
 !plugins/bumblebee/
 !plugins/bumblebee/**
+!plugins/bv-pilot-prosjekt/
+!plugins/bv-pilot-prosjekt/**
 
 # Ignorer common files
 **/node_modules/
