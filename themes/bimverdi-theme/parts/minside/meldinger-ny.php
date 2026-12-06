@@ -47,6 +47,12 @@ if (!bv_meldinger_kan_starte($bruker_id)) {
     return;
 }
 
+// Runde C del 2: «Til»-felt med 1–3 mottakere, når flere mottakere er slått på.
+if (function_exists('bv_meldinger_kan_flere') && bv_meldinger_kan_flere($bruker_id)) {
+    get_template_part('parts/minside/meldinger-ny-flere');
+    return;
+}
+
 $til = isset($_GET['til']) ? (int) $_GET['til'] : 0;
 
 /* ---------------------------------------------------------------------

@@ -44,13 +44,18 @@ if (function_exists('bv_meldinger_start_synlig') && bv_meldinger_start_synlig())
 
 <?php get_template_part('parts/components/page-header', null, [
     'title'       => __('Lukkede meldinger', 'bimverdi'),
-    'description' => __('Samtaler mellom deg og én annen bruker. Bare dere to ser dem.', 'bimverdi'),
+    'description' => (function_exists('bv_meldinger_kan_flere') && bv_meldinger_kan_flere($bruker_id))
+        ? __('Samtaler med andre brukere. Bare de som er med i en samtale, ser den.', 'bimverdi')
+        : __('Samtaler mellom deg og én annen bruker. Bare dere to ser dem.', 'bimverdi'),
     'actions'     => $actions,
 ]); ?>
 
 <div class="bv-meldinger">
     <?php if (isset($_GET['skjult'])): ?>
         <p class="bv-meldinger__ok" role="status"><?php esc_html_e('Samtalen er skjult.', 'bimverdi'); ?></p>
+    <?php endif; ?>
+    <?php if (isset($_GET['forlatt'])): ?>
+        <p class="bv-meldinger__ok" role="status"><?php esc_html_e('Du har forlatt samtalen.', 'bimverdi'); ?></p>
     <?php endif; ?>
     <?php if (!$traader): ?>
         <p class="bv-meldinger__tom"><?php esc_html_e('Du har ingen lukkede meldinger ennå.', 'bimverdi'); ?></p>
@@ -60,14 +65,15 @@ if (function_exists('bv_meldinger_start_synlig') && bv_meldinger_start_synlig())
                 <li class="bv-meldinger__rad<?php echo $t['uleste'] ? ' bv-meldinger__rad--ulest' : ''; ?>">
                     <a class="bv-meldinger__lenke" href="<?php echo esc_url(bv_meldinger_traad_url($t['traad_id'])); ?>">
                         <span class="bv-meldinger__topp">
-                            <span class="bv-meldinger__navn"><?php echo esc_html($t['motpart_navn']); ?></span>
-                            <?php if ($t['motpart_foretak'] !== ''): ?>
+                            <span class="bv-meldinger__navn"><?php echo esc_html($t['navn']); ?></span>
+                            <?php if (!$t['gruppe'] && $t['motpart_foretak'] !== ''): ?>
                                 <span class="bv-meldinger__foretak"><?php echo esc_html($t['motpart_foretak']); ?></span>
                             <?php endif; ?>
                             <span class="bv-meldinger__tid"><?php echo esc_html(bv_meldinger_tid($t['siste_melding'])); ?></span>
                         </span>
                         <span class="bv-meldinger__utdrag">
-                            <?php if ($t['siste_fra_meg']): ?><span class="bv-meldinger__deg"><?php esc_html_e('Du:', 'bimverdi'); ?></span> <?php endif; ?>
+                            <?php if ($t['siste_fra_meg']): ?><span class="bv-meldinger__deg"><?php esc_html_e('Du:', 'bimverdi'); ?></span> <?php
+                            elseif ($t['siste_fornavn'] !== ''): ?><span class="bv-meldinger__deg"><?php echo esc_html($t['siste_fornavn'] . ':'); ?></span> <?php endif; ?>
                             <?php echo esc_html($t['utdrag']); ?>
                         </span>
                         <?php if ($t['uleste']): ?>

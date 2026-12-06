@@ -322,7 +322,9 @@ $bv_hint = function ($felt) use ($user_id) {
                            class="mt-0.5 w-4 h-4 rounded border-[#D6D1C6] text-[#FF8B5E] focus:ring-[#FF8B5E]">
                     <span>
                         <span class="block text-sm text-[#1A1A1A]"><?php _e('Andre brukere kan sende lukkede meldinger til meg', 'bimverdi'); ?></span>
-                        <span class="block text-xs text-[#888888] mt-1"><?php _e('Slår du av, kan ingen starte nye samtaler med deg, og du vises ikke i søket etter mottakere. Du kan fortsatt svare i samtaler du har skrevet i.', 'bimverdi'); ?></span>
+                        <span class="block text-xs text-[#888888] mt-1"><?php echo esc_html((function_exists('bv_meldinger_flere_apen') && bv_meldinger_flere_apen())
+                            ? __('Slår du av, kan ingen starte nye samtaler med deg, og du vises ikke i søket etter mottakere. Du kan fortsatt svare i samtaler du har skrevet i, og du får fortsatt meldinger i samtaler med flere som du ikke har forlatt.', 'bimverdi')
+                            : __('Slår du av, kan ingen starte nye samtaler med deg, og du vises ikke i søket etter mottakere. Du kan fortsatt svare i samtaler du har skrevet i.', 'bimverdi')); ?></span>
                     </span>
                 </label>
             </fieldset>
