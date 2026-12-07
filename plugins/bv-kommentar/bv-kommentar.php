@@ -1,8 +1,8 @@
 <?php
 /**
- * Plugin Name:       BV-kommentar v0.5.0
+ * Plugin Name:       BV-kommentar v0.6.0
  * Description:       Marker ord og avsnitt på publiserte sider og innlegg, og legg inn kommentarer med svar i tråder – for innloggede brukere, omtrent som i Word.
- * Version:           0.5.0
+ * Version:           0.6.0
  * Requires at least: 6.4
  * Requires PHP:      7.4
  * Author:            Verdinettverk AS
@@ -12,7 +12,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'BVK_VERSION', '0.5.0' );
+define( 'BVK_VERSION', '0.6.0' );
 define( 'BVK_FILE', __FILE__ );
 define( 'BVK_DIR', plugin_dir_path( __FILE__ ) );
 define( 'BVK_URL', plugin_dir_url( __FILE__ ) );
