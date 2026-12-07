@@ -30,6 +30,8 @@ plugins/*
 !plugins/bv-pilot-prosjekt/**
 !plugins/bv-begrep/
 !plugins/bv-begrep/**
+!plugins/bv-trafikk/
+!plugins/bv-trafikk/**
 
 # Ignorer common files
 **/node_modules/
