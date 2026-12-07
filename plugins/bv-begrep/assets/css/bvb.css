@@ -1,0 +1,92 @@
+/* BV-begrep – handle «bvb». Overstyr --bvb-aksent i temaet ved behov. */
+:root{--bvb-aksent:#e2703a;--bvb-aksent-mork:#c25a27;--bvb-linje:rgba(0,0,0,.1);--bvb-flate:#fff;--bvb-dempet:#5f6b76}
+
+/* Begrep i artikler */
+.bvb-term{color:inherit;text-decoration:underline dotted var(--bvb-aksent);text-decoration-thickness:2px;text-underline-offset:.22em;cursor:help}
+.bvb-term:hover,.bvb-term:focus-visible{color:var(--bvb-aksent-mork)}
+.bvb-pop{position:absolute;z-index:9999;width:max-content;max-width:min(340px,calc(100vw - 16px));padding:.85rem 1rem;
+	background:#1f2933;color:#fff;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.22);font-size:.9rem;line-height:1.45}
+.bvb-pop[hidden]{display:none}
+.bvb-pop-tittel{display:block;margin-bottom:.25rem;font-size:.95rem}
+.bvb-pop p{margin:0 0 .6rem;color:#e6e9ec}
+.bvb-pop-lenke{display:inline-block;color:#ffb48c;font-weight:600;text-decoration:none}
+.bvb-pop-lenke:hover,.bvb-pop-lenke:focus-visible{text-decoration:underline}
+.bvb-pop-lukk{position:absolute;top:.3rem;right:.45rem;background:none;border:0;color:#fff;font-size:1.3rem;line-height:1;cursor:pointer;padding:.2rem .35rem}
+
+/* Sideoppsett */
+.bvb-side{max-width:880px;margin:2.5rem auto 4rem;padding:0 1.25rem}
+.bvb-sti{font-size:.9rem;color:var(--bvb-dempet);margin-bottom:1rem}
+.bvb-sti a{color:var(--bvb-aksent);text-decoration:none}
+.bvb-kort-boks{background:var(--bvb-flate);border:1px solid var(--bvb-linje);border-radius:12px;padding:1.75rem}
+.bvb-tittel{font-size:2rem;line-height:1.15;margin:.25rem 0 .35rem}
+.bvb-fullt-navn{font-size:1.15rem;color:var(--bvb-dempet);margin:0 0 1.25rem}
+.bvb-forklaring{font-size:1.05rem;line-height:1.65}
+.bvb-forklaring p:last-child{margin-bottom:0}
+.bvb-varianter{font-size:.9rem;color:var(--bvb-dempet);margin-top:1rem}
+.bvb-mangler{color:var(--bvb-dempet);font-style:italic}
+.bvb-kilde{font-size:.85rem;color:var(--bvb-dempet);border-top:1px solid var(--bvb-linje);padding-top:.9rem;margin:1.5rem 0 0}
+.bvb-kilde a{color:inherit}
+.bvb-seksjon{margin-top:2.25rem}
+.bvb-seksjon h2{font-size:1.2rem;margin:0 0 .75rem}
+.bvb-brukt{list-style:none;margin:0;padding:0}
+.bvb-brukt li{padding:.55rem 0;border-bottom:1px solid var(--bvb-linje)}
+.bvb-brukt a{font-weight:600;color:var(--bvb-aksent);text-decoration:none}
+.bvb-meta{font-size:.85rem;color:var(--bvb-dempet)}
+
+/* Knapper og brikker */
+.bvb-knapper{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1.5rem}
+.bvb-knapp{display:inline-flex;align-items:center;gap:.35rem;min-height:44px;padding:.55rem 1.1rem;border-radius:8px;
+	border:1px solid var(--bvb-aksent);background:transparent;color:var(--bvb-aksent);font:inherit;font-weight:600;text-decoration:none;cursor:pointer;transition:background .15s,color .15s}
+.bvb-knapp:hover,.bvb-knapp:focus-visible{background:var(--bvb-aksent);color:#fff}
+.bvb-knapp--hoved{background:var(--bvb-aksent);color:#fff}
+.bvb-knapp--hoved:hover,.bvb-knapp--hoved:focus-visible{background:var(--bvb-aksent-mork);border-color:var(--bvb-aksent-mork)}
+.bvb-knapp--tekst{border-color:transparent}
+.bvb-knapp:focus-visible,.bvb-chip:focus-visible,.bvb-sok:focus-visible{outline:3px solid rgba(226,112,58,.4);outline-offset:2px}
+.bvb-chips{display:flex;flex-wrap:wrap;gap:.4rem}
+.bvb-chip{display:inline-block;padding:.3rem .75rem;border-radius:999px;border:1px solid var(--bvb-linje);background:#f6f4f2;color:inherit;font:inherit;font-size:.85rem;text-decoration:none;cursor:pointer}
+.bvb-chip:hover{border-color:var(--bvb-aksent)}
+.bvb-chip[aria-pressed="true"]{background:var(--bvb-aksent);border-color:var(--bvb-aksent);color:#fff}
+.bvb-chips--store .bvb-chip{font-size:.95rem;padding:.4rem .9rem;font-weight:600}
+.bvb-merke{font-size:.75rem;padding:.05rem .45rem;border-radius:4px;background:#fde6da;color:var(--bvb-aksent-mork);font-weight:600}
+
+/* Søk */
+.bvb-sokeskjema{margin-top:2.5rem}
+.bvb-sokeskjema label{display:block;font-weight:600;margin-bottom:.4rem}
+.bvb-sokerad{display:flex;gap:.5rem}
+.bvb-sokerad input{flex:1}
+.bvb-sok,.bvb-sokerad input{min-height:44px;padding:.55rem .85rem;border:1px solid #c9ced3;border-radius:8px;font:inherit;width:100%;box-sizing:border-box}
+
+/* Liste */
+.bvb-arkiv-topp{margin-bottom:1.5rem}
+.bvb-ingress{font-size:1.1rem;color:var(--bvb-dempet);max-width:65ch}
+.bvb-verktoy{display:grid;gap:.85rem;margin-bottom:1rem}
+.bvb-antall{margin:0;font-size:.9rem;color:var(--bvb-dempet)}
+.bvb-bokstaver{display:flex;flex-wrap:wrap;gap:.35rem;margin:0 0 1.5rem;position:sticky;top:0;background:var(--bvb-flate);padding:.5rem 0;z-index:5}
+.bvb-bokstaver a{min-width:2rem;text-align:center;padding:.25rem .4rem;border:1px solid var(--bvb-linje);border-radius:6px;text-decoration:none;color:inherit;font-weight:600}
+.bvb-bokstaver a:hover{border-color:var(--bvb-aksent);color:var(--bvb-aksent)}
+.bvb-gruppe h2{font-size:1.4rem;color:var(--bvb-aksent);margin:1.5rem 0 .25rem;scroll-margin-top:4rem}
+.bvb-liste dl{margin:0}
+.bvb-rad{padding:.85rem 0;border-bottom:1px solid var(--bvb-linje)}
+.bvb-rad dt a{font-weight:700;font-size:1.05rem;color:inherit;text-decoration:none}
+.bvb-rad dt a:hover{color:var(--bvb-aksent)}
+.bvb-fullt{font-weight:400;color:var(--bvb-dempet)}
+.bvb-rad dd{margin:.3rem 0 0;line-height:1.5}
+.bvb-les{white-space:nowrap;color:var(--bvb-aksent);font-weight:600;text-decoration:none}
+.bvb-les:hover{text-decoration:underline}
+.bvb-ingen-treff{text-align:center;padding:2rem 1rem;border:1px dashed var(--bvb-linje);border-radius:12px}
+.bvb-ingen-treff .bvb-knapp{margin:.25rem}
+.bvb-liste [hidden],.bvb-ingen-treff[hidden]{display:none!important}
+
+/* Kilder */
+.bvb-kildeboks{margin-top:3rem;border:1px solid var(--bvb-linje);border-radius:12px;padding:1rem 1.25rem}
+.bvb-kildeboks summary{cursor:pointer;font-weight:600}
+.bvb-tabell{overflow-x:auto}
+.bvb-table{width:100%;border-collapse:collapse;font-size:.92rem}
+.bvb-table th,.bvb-table td{text-align:left;vertical-align:top;padding:.6rem .5rem;border-bottom:1px solid var(--bvb-linje)}
+.bvb-table small{color:var(--bvb-dempet)}
+
+@media (max-width:600px){
+	.bvb-kort-boks{padding:1.25rem}
+	.bvb-tittel{font-size:1.6rem}
+	.bvb-knapper .bvb-knapp{flex:1 1 100%;justify-content:center}
+}

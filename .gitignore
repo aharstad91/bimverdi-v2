@@ -28,6 +28,8 @@ plugins/*
 !plugins/bumblebee/**
 !plugins/bv-pilot-prosjekt/
 !plugins/bv-pilot-prosjekt/**
+!plugins/bv-begrep/
+!plugins/bv-begrep/**
 
 # Ignorer common files
 **/node_modules/
