@@ -3,7 +3,7 @@ Contributors: verdinettverk
 Tags: skjema, pilot, prosjekt, BIM Verdi, medlemmer
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 0.55.0
+Stable tag: 0.56.0
 License: GPL-2.0-or-later
 
 Registrering og oppdatering av BV-pilot/prosjekt (søknadsskisse for rask avklaring) for innloggede deltakere i BIM Verdi.
@@ -158,15 +158,22 @@ delingsnivået på hver enkelt registrering.
 
 == Prosjektstatus ==
 
-Hvor langt prosjektet har kommet: fase, kort kommentar (maks 300 tegn) og dato for siste endring.
-Lagres i post meta `bvp_prosjektfase`, `bvp_statuskommentar` og `bvp_status_endret` (Unix-tid).
+Statusblokka øverst på prosjektets side har to linjer:
+
+* **Status** (automatisk): Kladd/Innsendt og synlighet (Privat, Alle registrerte brukere, Utvalgte foretak, Publisert for alle). Følger innleggsstatusen og delingsnivået, og vises alltid.
+* **Fase** (manuell): hvor langt prosjektet har kommet, med kort kommentar (maks 300 tegn) og dato for siste endring. Vises bare når den er satt; administrator ser «Ingen fase satt».
+
+Fasen lagres i post meta `bvp_prosjektfase`, `bvp_statuskommentar` og `bvp_status_endret` (Unix-tid).
 
 * Fasene: Idé, Under avklaring, Søknad sendt, Pågår, På vent, Avsluttet, Avslått.
-* Vises øverst på prosjektets side, som pille i [bv_alle_prosjekter] og [bv_mine_prosjekter], i kolonnen «Prosjektstatus» i wp-admin og i CSV-eksporten.
-* Bare administrator (manage_options) kan endre: «Endre status» på prosjektets side, eller metaboksen «Prosjektstatus» i wp-admin.
+* Fasen vises også som pille i [bv_alle_prosjekter] og [bv_mine_prosjekter], i kolonnen «Fase» i wp-admin og i CSV-eksporten.
+* Bare administrator (manage_options) kan endre fasen: «Endre fase» på prosjektets side, eller metaboksen «Prosjektfase» i wp-admin.
 * Ikke en del av registreringsskjemaet eller skjemaeditoren. Registrator og medredaktører kan ikke endre den.
 
 == Endringslogg ==
+
+= 0.56.0 =
+* Statusblokka viser nå alltid innsending (Kladd/Innsendt) og synlighet automatisk. Den manuelle fasen står på egen linje og heter «Fase» overalt (kolonne, metaboks, «Endre fase»).
 
 = 0.55.0 =
 * Prosjektstatus: fase, kort kommentar og dato for siste endring. Vises øverst på prosjektets side, i oversiktene, i wp-admin og i CSV-eksporten. Bare administrator kan endre den.
