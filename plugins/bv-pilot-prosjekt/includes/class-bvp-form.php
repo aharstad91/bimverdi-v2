@@ -446,24 +446,40 @@ class BVP_Form {
 				continue;
 			}
 
-			$navn       = '' !== trim( (string) $bruker->display_name ) ? $bruker->display_name : $bruker->user_login;
-			$linje      = esc_html( $navn );
-			$foretak_id = (int) BVP_Foretak::for_user( $id );
-			$foretak    = $foretak_id ? (string) BVP_Foretak::name( $foretak_id ) : '';
-
-			if ( '' !== $foretak ) {
-				$type  = get_post_type( $foretak_id );
-				$lenke = ( $type && ( ! function_exists( 'is_post_type_viewable' ) || is_post_type_viewable( $type ) ) ) ? (string) get_permalink( $foretak_id ) : '';
-
-				$linje .= ' &ndash; ' . ( '' !== $lenke
-					? sprintf( '<a href="%1$s" target="_blank" rel="noopener">%2$s</a>', esc_url( $lenke ), esc_html( $foretak ) )
-					: esc_html( $foretak ) );
-			}
-
-			$linjer[] = '<li>' . $linje . '</li>';
+			$linjer[] = '<li>' . self::person_html( $id ) . '</li>';
 		}
 
 		return $linjer ? '<ul class="bvp-liste">' . implode( '', $linjer ) . '</ul>' : '';
+	}
+
+	/**
+	 * «Navn – Foretak», med foretaket lenket til profilen når den kan vises.
+	 *
+	 * @param int $id Bruker-ID.
+	 * @return string HTML, tom hvis brukeren ikke finnes.
+	 */
+	protected static function person_html( $id ) {
+		$bruker = get_userdata( $id );
+
+		if ( ! $bruker ) {
+			return '';
+		}
+
+		$navn       = '' !== trim( (string) $bruker->display_name ) ? $bruker->display_name : $bruker->user_login;
+		$linje      = esc_html( $navn );
+		$foretak_id = (int) BVP_Foretak::for_user( $id );
+		$foretak    = $foretak_id ? (string) BVP_Foretak::name( $foretak_id ) : '';
+
+		if ( '' !== $foretak ) {
+			$type  = get_post_type( $foretak_id );
+			$lenke = ( $type && ( ! function_exists( 'is_post_type_viewable' ) || is_post_type_viewable( $type ) ) ) ? (string) get_permalink( $foretak_id ) : '';
+
+			$linje .= ' &ndash; ' . ( '' !== $lenke
+				? sprintf( '<a href="%1$s" target="_blank" rel="noopener">%2$s</a>', esc_url( $lenke ), esc_html( $foretak ) )
+				: esc_html( $foretak ) );
+		}
+
+		return $linje;
 	}
 
 	/**
@@ -520,6 +536,16 @@ class BVP_Form {
 			$eierrad[] = array(
 				'label' => 'Foretak som eier prosjektet',
 				'html'  => BVP_Repository::foretak_html( $post ),
+			);
+		}
+
+		// Forfatteren (eieren av registreringen), den som står bak beskrivelsen.
+		$forfatter = (int) $post->post_author ? self::person_html( (int) $post->post_author ) : '';
+
+		if ( '' !== $forfatter ) {
+			$eierrad[] = array(
+				'label' => 'Forfatter av beskrivelsen',
+				'html'  => $forfatter,
 			);
 		}
 

@@ -3,7 +3,7 @@ Contributors: verdinettverk
 Tags: skjema, pilot, prosjekt, BIM Verdi, medlemmer
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 0.53.0
+Stable tag: 0.54.0
 License: GPL-2.0-or-later
 
 Registrering og oppdatering av BV-pilot/prosjekt (søknadsskisse for rask avklaring) for innloggede deltakere i BIM Verdi.
@@ -155,6 +155,9 @@ delingsnivået på hver enkelt registrering.
 * Action `bvp_after_save` ( $post_id, $values, $is_submit ).
 
 == Endringslogg ==
+
+= 0.54.0 =
+* Boksen «Registrert av» viser nå «Forfatter av beskrivelsen»: eieren av registreringen, med foretak.
 
 = 0.53.0 =
 * Meta-beskrivelse og deling (og:description) på prosjektsiden inneholdt hele registreringen som HTML. Utenfor selve siden gir utdraget nå en kort tekst fra beskrivelsen av piloten, og bare til dem som har tilgang.
