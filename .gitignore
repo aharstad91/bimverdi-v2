@@ -34,6 +34,8 @@ plugins/*
 !plugins/bv-trafikk/**
 !plugins/bv-wp-epostlister/
 !plugins/bv-wp-epostlister/**
+!plugins/stotteordninger-bae/
+!plugins/stotteordninger-bae/**
 
 # Ignorer common files
 **/node_modules/
