@@ -36,7 +36,7 @@
  *   For brukerne er alt som i v3. Flere mottakere og «Forlat samtalen» kommer i del 2.
  *
  * RUNDE C, DEL 2: FLERE MOTTAKERE
- *   En lukket melding kan sendes til 1–3 personer (bv_meldinger_send_til).
+ *   En lukket melding kan sendes til 1–5 personer (bv_meldinger_send_til).
  *   «Til»-feltet på /min-side/meldinger/ny/ (parts/minside/meldinger-ny-flere.php),
  *   «Forlat samtalen» i samtaler med 3–4, varsel, e-post og ulest per deltaker.
  *   BRYTER (fail-closed): til
@@ -59,7 +59,7 @@ const BIMVERDI_MELDINGER_DB_VERSION  = '4'; // 2: skjult_a/skjult_b («Skjul sam
 const BIMVERDI_MELDINGER_MAKS_TEGN   = 5000;
 const BIMVERDI_MELDINGER_MAKS_PER_TIME = 20;
 const BIMVERDI_MELDINGER_EPOST_PAUSE = 1800; // 30 min mellom e-poster per samtale og mottaker.
-const BIMVERDI_MELDINGER_MAKS_MOTTAKERE = 3; // Krav 31 v4, B-040: avsender + 1–3 mottakere.
+const BIMVERDI_MELDINGER_MAKS_MOTTAKERE = 5; // Krav 31 v4, B-040: avsender + 1–5 mottakere (økt fra 3 i des. 2026).
 
 /* =========================================================================
  * TABELLER
@@ -591,7 +591,7 @@ function bv_meldinger_feiltekst($kode, $mottaker_id = 0) {
         case 'ingen_mottaker':
             return 'Velg minst én mottaker.';
         case 'for_mange_mottakere':
-            return 'Du kan sende til maks 3 personer.';
+            return sprintf('Du kan sende til maks %d personer.', BIMVERDI_MELDINGER_MAKS_MOTTAKERE);
         case 'dobbel':
             return 'Samme person kan ikke legges til to ganger.';
         case 'ikke_flere':
@@ -679,7 +679,7 @@ function bv_meldinger_sjekk_avsender($avsender_id) {
  * med nøyaktig de samme personene)?
  *
  * Krav 31 v4, «Hvem kan sende til hvem». Administratorer følger samme regler.
- * - 1–3 mottakere, ikke seg selv, ingen to ganger.
+ * - 1–5 mottakere, ikke seg selv, ingen to ganger.
  * - Hver mottaker må ta imot meldinger. Unntak (som i v3): én mottaker, og
  *   samtalen mellom dere finnes og mottakeren har skrevet i den.
  * - Grensen per time: én per mottaker i en ny samtale, én i en som finnes.
@@ -840,7 +840,7 @@ function bv_meldinger_rens_tekst($tekst) {
 }
 
 /**
- * Send en melding fra avsender til 1–3 mottakere. Finner samtalen med
+ * Send en melding fra avsender til 1–5 mottakere. Finner samtalen med
  * nøyaktig de samme personene, eller lager den.
  *
  * @param int    $avsender_id
@@ -1362,7 +1362,7 @@ function bv_meldinger_ny_url($mottaker_id = 0, $gjelder_id = 0, $sok = '') {
 
 /**
  * Mottakerne fra ?til= eller ?til[]= (eller POST), renset: unike, > 0, ikke
- * brukeren selv, i valgt rekkefølge, maks 3.
+ * brukeren selv, i valgt rekkefølge, maks 5.
  *
  * @param mixed $verdi
  * @param int   $bruker_id
@@ -1424,7 +1424,7 @@ function bv_meldinger_knapp_tilstand($avsender_id, $mottaker_id, $gjelder_id = 0
     }
 
     // Med flere mottakere åpner knappen alltid «Ny lukket melding» med personen
-    // ferdig utfylt, så man kan legge til inntil 2 til. Finnes samtalen mellom
+    // ferdig utfylt, så man kan legge til inntil 4 til. Finnes samtalen mellom
     // dere to, sier siden det og lenker til den (Bård 06.12.2026).
     // Uten flere mottakere: som i v3, rett til samtalen som finnes.
     return array(
@@ -1777,7 +1777,7 @@ add_action('rest_api_init', function () {
             'methods'             => 'POST',
             'permission_callback' => $innlogget,
             'args'                => array(
-                // 1–3 mottakere. mottaker_id (én) virker fortsatt, som i v3.
+                // 1–5 mottakere. mottaker_id (én) virker fortsatt, som i v3.
                 'mottakere'   => array('required' => false, 'type' => 'array', 'items' => array('type' => 'integer')),
                 'mottaker_id' => array('required' => false, 'type' => 'integer'),
                 'tekst'       => array('required' => true, 'type' => 'string'),
@@ -1933,7 +1933,7 @@ add_action('template_redirect', function () {
 });
 
 /**
- * «Ny lukket melding» med «Til»-felt (til[] = 1–3 mottakere) poster hit.
+ * «Ny lukket melding» med «Til»-felt (til[] = 1–5 mottakere) poster hit.
  * Ved feil: tilbake til skjemaet med de samme mottakerne, feilet[] markerer
  * dem som ikke kan nås, og teksten står igjen.
  */

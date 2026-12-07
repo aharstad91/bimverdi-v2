@@ -70,7 +70,7 @@ $treff = ($sok !== '' && count($valgte) < $maks) ? bv_meldinger_sok_mottakere($b
 
 get_template_part('parts/components/page-header', null, [
     'title'       => __('Ny lukket melding', 'bimverdi'),
-    'description' => __('Send til 1–3 personer. Søk på navn eller foretak.', 'bimverdi'),
+    'description' => sprintf(__('Send til 1–%d personer. Søk på navn eller foretak.', 'bimverdi'), $maks),
     'actions'     => [[
         'text'    => __('Alle lukkede meldinger', 'bimverdi'),
         'url'     => $liste_url,
@@ -149,7 +149,7 @@ get_template_part('parts/components/page-header', null, [
             <?php endif; ?>
             </div>
         <?php else: ?>
-            <p class="bv-ny__hjelp"><?php esc_html_e('Du kan sende til maks 3 personer.', 'bimverdi'); ?></p>
+            <p class="bv-ny__hjelp"><?php echo esc_html(sprintf(__('Du kan sende til maks %d personer.', 'bimverdi'), $maks)); ?></p>
         <?php endif; ?>
     </div>
 
