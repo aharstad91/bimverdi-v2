@@ -1,0 +1,191 @@
+/* Støtteordninger BAE – frontend styling. Alt er scopet til .stottebae for å unngå konflikt med temaet. */
+.stottebae {
+  --sb-ink: #1a2533;
+  --sb-muted: #5b6b7b;
+  --sb-line: #e1e7ee;
+  --sb-brand: #0b6e99;
+  --sb-brand-dark: #084f6e;
+  --sb-accent: #128a6e;
+  --sb-chip: #eef3f7;
+  --sb-warn: #b4540a;
+  --sb-card: #ffffff;
+  color: var(--sb-ink);
+  font-size: 15px;
+  line-height: 1.5;
+  margin: 0 0 1.5em;
+}
+.stottebae *,
+.stottebae *::before,
+.stottebae *::after { box-sizing: border-box; }
+
+.stottebae-controls {
+  background: var(--sb-card);
+  border: 1px solid var(--sb-line);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 12px;
+}
+
+/* Filtergrupper med avkrysningsbokser (flervalg) */
+.stottebae-filters { display: flex; flex-wrap: wrap; gap: 14px; }
+.stottebae-group {
+  border: 1px solid var(--sb-line);
+  border-radius: 10px;
+  padding: 8px 14px 12px;
+  margin: 0;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+.stottebae-group legend {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--sb-muted);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  padding: 0 4px;
+  margin: 0;
+}
+.stottebae-checks { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 6px; }
+.stottebae-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--sb-ink);
+  cursor: pointer;
+  white-space: nowrap;
+  margin: 0;
+  user-select: none;
+}
+.stottebae-check input[type="checkbox"] {
+  margin: 0;
+  width: auto;
+  min-width: 0;
+  height: auto;
+  accent-color: var(--sb-brand);
+  cursor: pointer;
+}
+.stottebae-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-top: 14px; }
+.stottebae-field { display: flex; flex-direction: column; gap: 4px; }
+.stottebae-field--grow { flex: 1 1 220px; }
+.stottebae-field label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sb-muted);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  margin: 0;
+}
+.stottebae input[type="search"] {
+  padding: 9px 11px;
+  border: 1px solid var(--sb-line);
+  border-radius: 8px;
+  font-size: 14px;
+  background: #fff;
+  color: var(--sb-ink);
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  height: auto;
+  line-height: 1.3;
+}
+.stottebae-reset {
+  border: 1px solid var(--sb-line);
+  background: #fff;
+  color: var(--sb-brand-dark);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 9px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  line-height: 1.2;
+}
+.stottebae-reset:hover { background: var(--sb-chip); border-color: var(--sb-brand); }
+.stottebae-count { margin-left: auto; font-size: 13px; color: var(--sb-muted); align-self: center; }
+
+.stottebae-note {
+  background: #fff8ec;
+  border: 1px solid #f3dcae;
+  color: #6b4a14;
+  padding: 11px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  margin: 0 0 14px;
+}
+
+.stottebae-tablewrap { overflow-x: auto; }
+.stottebae-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--sb-card);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(16,40,70,.06);
+  margin: 0;
+  font-size: 14px;
+}
+.stottebae-table thead th {
+  text-align: left;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--sb-muted);
+  padding: 13px 14px;
+  border-bottom: 2px solid var(--sb-line);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  background: var(--sb-card);
+}
+.stottebae-table thead th:hover { color: var(--sb-brand); }
+.stottebae-arrow { opacity: .4; font-size: 10px; }
+.stottebae-table tbody td { padding: 14px; border-bottom: 1px solid var(--sb-line); vertical-align: top; }
+.stottebae-table tbody tr:last-child td { border-bottom: none; }
+.stottebae-table tbody tr:hover { background: #f9fcfe; }
+
+.stottebae-navn { font-weight: 600; }
+.stottebae-navn a { color: var(--sb-brand); text-decoration: none; }
+.stottebae-navn a:hover { text-decoration: underline; }
+.stottebae-utlyser { font-size: 13px; color: var(--sb-muted); margin-top: 2px; }
+.stottebae-desc { font-size: 13px; color: var(--sb-muted); }
+.stottebae-belop { font-weight: 600; white-space: nowrap; }
+.stottebae-frist { font-weight: 600; white-space: nowrap; }
+.stottebae-sokere { font-size: 13px; color: var(--sb-muted); }
+
+.stottebae-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.stottebae-chip { background: var(--sb-chip); color: var(--sb-brand-dark); font-size: 11px; padding: 2px 8px; border-radius: 20px; }
+.stottebae-badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 6px; white-space: nowrap; }
+.stottebae-badge.omr-Europeisk { background: #e8eefc; color: #2747a6; }
+.stottebae-badge.omr-Nordisk { background: #e7f6f0; color: #0a7c5a; }
+.stottebae-badge.omr-Norsk { background: #fdeede; color: #b4540a; }
+.stottebae-badge.omr-Regionalt { background: #f1eafc; color: #6a3bb0; }
+
+.stottebae-status { font-size: 12px; font-weight: 600; margin-top: 4px; }
+.stottebae-status.open { color: var(--sb-accent); }
+.stottebae-status.lopende { color: var(--sb-brand); }
+.stottebae-status.passert { color: var(--sb-warn); }
+.stottebae-locked { margin-top: 4px; font-size: 13px; }
+.stottebae-locked a { color: var(--sb-warn); text-decoration: none; font-weight: 600; }
+.stottebae-locked a:hover { text-decoration: underline; }
+
+.stottebae-empty { text-align: center; padding: 36px; color: var(--sb-muted); }
+.stottebae-footer { font-size: 12.5px; color: var(--sb-muted); margin: 12px 0 0; }
+.stottebae-version { display: inline-block; margin-top: 6px; font-size: 12px; color: var(--sb-muted); opacity: .8; }
+
+@media (max-width: 720px) {
+  .stottebae-table thead { display: none; }
+  .stottebae-table,
+  .stottebae-table tbody,
+  .stottebae-table tr,
+  .stottebae-table td { display: block; width: 100%; }
+  .stottebae-table tbody tr { border-bottom: 8px solid #f6f8fa; }
+  .stottebae-table tbody td { border: none; padding: 6px 14px; }
+  .stottebae-table tbody td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 11px;
+    text-transform: uppercase;
+    color: var(--sb-muted);
+    font-weight: 600;
+  }
+}
