@@ -30,6 +30,8 @@ plugins/*
 !plugins/bv-pilot-prosjekt/**
 !plugins/bv-begrep/
 !plugins/bv-begrep/**
+!plugins/bv-kommentar/
+!plugins/bv-kommentar/**
 !plugins/bv-trafikk/
 !plugins/bv-trafikk/**
 !plugins/bv-wp-epostlister/

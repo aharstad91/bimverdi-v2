@@ -1,0 +1,148 @@
+/* BV-kommentar */
+.bvk-root mark.bvk-mark {
+	background: rgba(255, 210, 0, .32);
+	color: inherit;
+	padding: 0;
+	border-bottom: 2px solid #e8b400;
+	cursor: pointer;
+	transition: background .15s;
+}
+.bvk-root mark.bvk-mark.is-hover,
+.bvk-root mark.bvk-mark:hover { background: rgba(255, 190, 0, .5); }
+.bvk-root mark.bvk-mark.is-active { background: rgba(255, 160, 0, .6); border-bottom-color: #c77c00; }
+.bvk-root mark.bvk-mark.is-pending { background: rgba(60, 140, 255, .28); border-bottom-color: #3c8cff; cursor: default; }
+
+.bvk-ui, .bvk-ui * { box-sizing: border-box; }
+.bvk-ui { font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #1d2327; }
+.bvk-ui textarea {
+	width: 100%; min-height: 60px; padding: 8px; font: inherit; color: inherit;
+	border: 1px solid #c3c4c7; border-radius: 6px; resize: vertical; background: #fff;
+}
+.bvk-ui textarea:focus { outline: 2px solid #3c8cff; outline-offset: 0; border-color: #3c8cff; }
+
+.bvk-btn {
+	appearance: none; border: 1px solid #c3c4c7; background: #fff; color: #1d2327;
+	padding: 6px 12px; border-radius: 6px; font: inherit; cursor: pointer;
+}
+.bvk-btn:hover { background: #f6f7f7; }
+.bvk-btn.bvk-primary { background: #1d2327; border-color: #1d2327; color: #fff; }
+.bvk-btn.bvk-primary:hover { background: #3c434a; }
+.bvk-btn:disabled { opacity: .5; cursor: default; }
+.bvk-link {
+	appearance: none; border: 0; background: none; padding: 2px 0; margin-right: 12px;
+	font: inherit; font-size: 13px; color: #2271b1; cursor: pointer;
+}
+.bvk-link:hover { text-decoration: underline; }
+.bvk-link.bvk-danger { color: #b32d2e; }
+.bvk-row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
+
+/* Knapp som dukker opp ved markering */
+.bvk-add {
+	position: absolute; z-index: 100001; display: none;
+	appearance: none; border: 0; border-radius: 20px; padding: 7px 14px;
+	background: #1d2327; color: #fff; font-weight: 600; cursor: pointer;
+	box-shadow: 0 4px 14px rgba(0, 0, 0, .25);
+}
+.bvk-add.is-open { display: block; }
+.bvk-add:disabled { background: #8c8f94; cursor: default; font-weight: normal; }
+
+/* Skjema for ny kommentar */
+.bvk-pop {
+	position: absolute; z-index: 100002; display: none; width: 340px; max-width: calc(100vw - 16px);
+	background: #fff; border: 1px solid #dcdcde; border-radius: 10px; padding: 12px;
+	box-shadow: 0 10px 30px rgba(0, 0, 0, .2);
+}
+.bvk-pop.is-open { display: block; }
+.bvk-pop-quote { font-size: 13px; color: #50575e; font-style: italic; margin-bottom: 8px; max-height: 4.5em; overflow: hidden; }
+
+/* Flytende knapp med antall */
+.bvk-toggle {
+	position: fixed; right: 18px; bottom: 18px; z-index: 100000;
+	appearance: none; border: 0; border-radius: 24px; padding: 10px 16px;
+	background: #fff; color: #1d2327; font-weight: 600; cursor: pointer;
+	box-shadow: 0 4px 16px rgba(0, 0, 0, .22);
+}
+.bvk-toggle.has-items { background: #1d2327; color: #fff; }
+
+/* Sidepanel */
+.bvk-panel {
+	position: fixed; top: 0; right: 0; bottom: 0; z-index: 100003;
+	width: 380px; max-width: 100vw; display: flex; flex-direction: column;
+	background: #fff; border-left: 1px solid #dcdcde; box-shadow: -8px 0 24px rgba(0, 0, 0, .12);
+	transform: translateX(105%); transition: transform .2s ease;
+}
+.bvk-panel.is-open { transform: none; }
+body.admin-bar .bvk-panel { top: 32px; }
+@media (max-width: 782px) { body.admin-bar .bvk-panel { top: 46px; } }
+.bvk-panel-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 4px; }
+.bvk-panel-head h2 { margin: 0; font-size: 17px; font-weight: 600; color: #1d2327; }
+.bvk-close { appearance: none; border: 0; background: none; font-size: 26px; line-height: 1; cursor: pointer; color: #50575e; padding: 0 4px; }
+.bvk-hint { margin: 0; padding: 0 16px 10px; font-size: 12px; color: #646970; border-bottom: 1px solid #f0f0f1; }
+.bvk-list { flex: 1; overflow-y: auto; padding: 12px 12px 80px; }
+.bvk-empty { color: #646970; padding: 8px 4px; }
+
+.bvk-thread {
+	border: 1px solid #e0e0e0; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px;
+	background: #fff; transition: border-color .15s, box-shadow .15s;
+}
+.bvk-thread.is-active { border-color: #e8b400; box-shadow: 0 0 0 2px rgba(232, 180, 0, .25); }
+.bvk-thread.is-resolved { opacity: .7; background: #f9f9f9; }
+.bvk-thread.is-orphan .bvk-quote { text-decoration: line-through; }
+.bvk-quote {
+	margin: 0 0 8px; padding: 2px 0 2px 10px; border-left: 3px solid #e8b400;
+	font-size: 13px; font-style: italic; color: #50575e; cursor: pointer; quotes: none;
+}
+.bvk-thread.is-resolved .bvk-quote { border-left-color: #a7aaad; }
+.bvk-note { font-size: 12px; color: #b32d2e; margin: -4px 0 8px; }
+.bvk-comment { padding: 6px 0; }
+.bvk-comment + .bvk-comment { border-top: 1px solid #f0f0f1; }
+.bvk-head { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.bvk-head img { border-radius: 50%; width: 24px; height: 24px; }
+.bvk-time { color: #8c8f94; font-size: 12px; margin-left: auto; white-space: nowrap; }
+.bvk-body { white-space: pre-wrap; word-wrap: break-word; margin: 4px 0 2px; }
+.bvk-tools { margin-top: 2px; }
+.bvk-actions { margin-top: 6px; padding-top: 6px; border-top: 1px solid #f0f0f1; }
+.bvk-reply { margin-top: 8px; }
+.bvk-reply[hidden] { display: none; }
+.bvk-resolved-toggle { margin: 4px 0 12px; }
+
+@media (max-width: 600px) {
+	.bvk-panel { width: 100vw; }
+	.bvk-toggle { right: 12px; bottom: 12px; }
+}
+
+@media print {
+	.bvk-ui { display: none !important; }
+	.bvk-root mark.bvk-mark { background: none; border: 0; }
+}
+
+/* @-omtale */
+.bvk-mention { color: #2271b1; font-weight: 600; }
+.bvk-mention.is-me { background: rgba(34, 113, 177, .12); border-radius: 3px; padding: 0 2px; }
+.bvk-mention-list {
+	position: absolute; z-index: 100005; display: none; max-height: 280px; overflow-y: auto;
+	background: #fff; border: 1px solid #dcdcde; border-radius: 8px; padding: 4px;
+	box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+}
+.bvk-mention-list.is-open { display: block; }
+.bvk-mention-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.bvk-mention-item img { width: 22px; height: 22px; border-radius: 50%; }
+.bvk-mention-item.is-sel { background: #f0f6fc; }
+.bvk-mention-note { padding: 6px 8px; font-size: 12px; color: #646970; }
+
+/* Uten tilgang: viser at det finnes kommentarer */
+.bvk-root mark.bvk-mark.is-locked { background: rgba(255, 210, 0, .18); border-bottom: 2px dotted #e8b400; }
+.bvk-locked { background: #fcf9e8; border: 1px solid #f0d878; border-radius: 10px; padding: 12px; margin-bottom: 14px; }
+.bvk-locked p { margin: 0; }
+.bvk-locked-row { justify-content: flex-start; margin-top: 10px; }
+.bvk-ui a.bvk-btn { text-decoration: none; display: inline-block; }
+.bvk-locked-count { margin: 0; font-size: 13px; color: #646970; }
+.bvk-thread.is-locked .bvk-quote { margin-bottom: 4px; }
+
+/* Utkast, beskjeder og omtale av brukere uten foretak */
+.bvk-pop-note { margin: 0 0 8px; padding: 8px 10px; font-size: 13px; background: #fcf9e8; border: 1px solid #f0d878; border-radius: 6px; }
+.bvk-pop-note:empty { display: none; }
+.bvk-notice { margin: 0 0 12px; padding: 10px 12px; background: #edfaef; border: 1px solid #8fd19e; border-radius: 8px; font-size: 13px; }
+.bvk-mention-item { flex-wrap: wrap; }
+.bvk-mention-nc { width: 100%; padding-left: 30px; font-size: 11px; color: #8a6d00; }
+.bvk-pop-note.is-ok { background: #edfaef; border-color: #8fd19e; }
