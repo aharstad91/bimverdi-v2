@@ -261,6 +261,89 @@
 	color: #8a5a00;
 }
 
+/* Prosjektstatus: fasepille (egen farge per fase, grå for ukjente) */
+.bvp-fase {
+	display: inline-block;
+	padding: .15rem .6rem;
+	border-radius: 999px;
+	font-size: .8rem;
+	font-weight: 600;
+	line-height: 1.5;
+	white-space: nowrap;
+	background: #eceff1;
+	color: #37474f;
+}
+
+.bvp-fase--ide       { background: #ede7f6; color: #4527a0; }
+.bvp-fase--avklaring { background: #e3f2fd; color: #0d47a1; }
+.bvp-fase--soknad    { background: #fff4d6; color: #7a4f00; }
+.bvp-fase--pagar     { background: #e3f2e5; color: #1e5a24; }
+.bvp-fase--pa_vent   { background: #eceff1; color: #455a64; }
+.bvp-fase--avsluttet { background: #e0f2f1; color: #00574b; }
+.bvp-fase--avslatt   { background: #fdecea; color: #8a1f1f; }
+
+/* Prosjektstatus: blokka øverst på prosjektets side */
+.bvp-prosjektstatus {
+	margin: 0 0 .75rem;
+	padding: .6rem .8rem;
+	border: 1px solid var(--bvp-border, #d6dce2);
+	border-radius: 6px;
+	background: #fff;
+}
+
+.bvp-prosjektstatus__linje {
+	margin: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .35rem .6rem;
+}
+
+.bvp-prosjektstatus__dato,
+.bvp-prosjektstatus__ingen {
+	color: var(--bvp-text-muted, #5a646e);
+	font-size: .9rem;
+}
+
+.bvp-prosjektstatus__melding {
+	margin: .5rem 0 0;
+	font-size: .9rem;
+	font-weight: 600;
+}
+
+.bvp-prosjektstatus__melding--success { color: #1e5a24; }
+.bvp-prosjektstatus__melding--error   { color: #8a1f1f; }
+
+.bvp-prosjektstatus__endre {
+	margin-top: .5rem;
+}
+
+.bvp-prosjektstatus__endre > summary {
+	cursor: pointer;
+	font-size: .9rem;
+	color: var(--bvp-accent, #1d5c8a);
+}
+
+.bvp-prosjektstatus__skjema {
+	margin-top: .5rem;
+}
+
+.bvp-prosjektstatus__felt {
+	margin: 0 0 .6rem;
+}
+
+.bvp-prosjektstatus__felt select,
+.bvp-prosjektstatus__felt textarea {
+	width: 100%;
+	max-width: 32rem;
+	box-sizing: border-box;
+}
+
+.bvp-prosjektstatus--admin {
+	border: 0;
+	padding: 0;
+}
+
 /* wp-admin */
 .bvp-admin .bvp-section {
 	border: 0;

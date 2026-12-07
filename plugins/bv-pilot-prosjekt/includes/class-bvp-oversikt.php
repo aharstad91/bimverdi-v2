@@ -442,7 +442,7 @@ class BVP_Oversikt {
 			printf(
 				'<tr><td><code class="bvp-id">#%9$d</code></td><td>%1$s</td><td>%10$s</td><td>%2$s</td><td>%3$s</td><td>%4$s</td><td>%5$s</td><td>%6$s</td>' .
 				'<td><a class="bvp-button bvp-button--link" href="%7$s" target="_blank" rel="noopener">%8$s</a></td></tr>',
-				esc_html( get_the_title( $post ) ),
+				esc_html( get_the_title( $post ) ) . self::fase_html( $post ), // phpcs:ignore WordPress.Security.EscapeOutput
 				BVP_Repository::foretak_html( $post ), // phpcs:ignore WordPress.Security.EscapeOutput
 				BVP_Repository::synlighet_html( $post ), // phpcs:ignore WordPress.Security.EscapeOutput
 				esc_html( $navn ),
@@ -456,6 +456,18 @@ class BVP_Oversikt {
 		}
 
 		echo '</tbody></table>';
+	}
+
+	/**
+	 * Fasepillen under tittelen i en liste, eller ingenting.
+	 *
+	 * @param WP_Post $post
+	 * @return string
+	 */
+	public static function fase_html( $post ) {
+		$pille = BVP_Prosjektstatus::pille_html( $post->ID );
+
+		return '' !== $pille ? '<br>' . $pille : '';
 	}
 
 	/**
