@@ -1,0 +1,23 @@
+{
+    "$schema": "https://schemas.wp.org/trunk/block.json",
+    "apiVersion": 3,
+    "name": "bae-kalender/kalender",
+    "title": "BAE Kalender",
+    "category": "widgets",
+    "icon": "calendar-alt",
+    "description": "Månedskalender for arrangementer, webinarer og konferanser innen bygg, anlegg og eiendom.",
+    "keywords": ["kalender", "arrangement", "events", "bygg", "anlegg", "eiendom", "webinar"],
+    "textdomain": "bae-kalender",
+    "attributes": {
+        "bransje": { "type": "string", "default": "" },
+        "type":    { "type": "string", "default": "" },
+        "sted":    { "type": "string", "default": "" },
+        "visning": { "type": "string", "default": "begge" }
+    },
+    "supports": {
+        "html": false,
+        "align": ["wide", "full"]
+    },
+    "render": "file:./render.php",
+    "editorScript": "bae-kalender-block-editor"
+}

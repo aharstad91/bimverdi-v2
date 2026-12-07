@@ -1,0 +1,441 @@
+/*
+ * BAE Kalender frontend-stil. Designet for å smelte inn i de fleste WP-temaer.
+ * Bruker CSS variabler slik at tema/admin enkelt kan overstyre farger.
+ */
+
+.bae-kalender {
+    --bae-bg: #ffffff;
+    --bae-fg: #1f2937;
+    --bae-muted: #6b7280;
+    --bae-border: #e5e7eb;
+    --bae-accent: #2563eb;
+    --bae-accent-fg: #ffffff;
+    --bae-today-bg: #eff6ff;
+    --bae-today-border: #2563eb;
+    --bae-radius: 8px;
+
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--bae-fg);
+    background: var(--bae-bg);
+    border: 1px solid var(--bae-border);
+    border-radius: var(--bae-radius);
+    padding: 1rem;
+    box-sizing: border-box;
+    max-width: 100%;
+}
+
+.bae-kalender *, .bae-kalender *::before, .bae-kalender *::after { box-sizing: border-box; }
+
+.bae-kalender__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.bae-kalender__nav {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.bae-kalender__title {
+    font-size: 1.25rem;
+    font-weight: 600;
+    margin: 0 0 0 0.5rem;
+    text-transform: capitalize;
+}
+
+.bae-kalender__btn {
+    background: #f3f4f6;
+    color: var(--bae-fg);
+    border: 1px solid var(--bae-border);
+    border-radius: var(--bae-radius);
+    padding: 0.35rem 0.75rem;
+    cursor: pointer;
+    font-size: 1rem;
+    line-height: 1;
+}
+.bae-kalender__btn:hover { background: #e5e7eb; }
+.bae-kalender__today { font-size: 0.875rem; }
+
+.bae-kalender__filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.bae-kalender__select,
+.bae-kalender__input {
+    border: 1px solid var(--bae-border);
+    border-radius: var(--bae-radius);
+    padding: 0.4rem 0.6rem;
+    background: #fff;
+    font-size: 0.875rem;
+    color: var(--bae-fg);
+    min-width: 8rem;
+}
+.bae-kalender__input--search { min-width: 12rem; }
+.bae-kalender__select:focus,
+.bae-kalender__input:focus {
+    outline: 2px solid var(--bae-accent);
+    outline-offset: 1px;
+}
+
+/* Månedsgrid */
+.bae-kalender__grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    border: 1px solid var(--bae-border);
+    border-radius: var(--bae-radius);
+    overflow: hidden;
+    background: var(--bae-bg);
+}
+
+.bae-kalender__weekday {
+    background: #f9fafb;
+    color: var(--bae-muted);
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 0.5rem;
+    text-align: center;
+    border-bottom: 1px solid var(--bae-border);
+}
+
+.bae-kalender__cell {
+    min-height: 110px;
+    padding: 0.4rem;
+    border-right: 1px solid var(--bae-border);
+    border-bottom: 1px solid var(--bae-border);
+    background: var(--bae-bg);
+    position: relative;
+    overflow: hidden;
+}
+.bae-kalender__cell:nth-child(7n) { border-right: 0; }
+.bae-kalender__cell--other-month { background: #fafafa; }
+.bae-kalender__cell--other-month .bae-kalender__date { color: #d1d5db; }
+.bae-kalender__cell--today { background: var(--bae-today-bg); }
+.bae-kalender__cell--today .bae-kalender__date {
+    background: var(--bae-accent);
+    color: var(--bae-accent-fg);
+    border-radius: 999px;
+    width: 1.5rem;
+    height: 1.5rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 600;
+}
+
+.bae-kalender__date {
+    font-size: 0.8125rem;
+    color: var(--bae-muted);
+    margin-bottom: 0.25rem;
+    display: inline-block;
+}
+
+.bae-kalender__events {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.bae-kalender__event {
+    background: var(--bae-accent);
+    color: var(--bae-accent-fg);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    line-height: 1.3;
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    border: none;
+    text-align: left;
+    width: 100%;
+}
+.bae-kalender__event:hover { filter: brightness(0.92); }
+
+.bae-kalender__more {
+    font-size: 0.7rem;
+    color: var(--bae-muted);
+    margin-top: 2px;
+    cursor: pointer;
+    background: none;
+    border: none;
+    padding: 0;
+    text-align: left;
+}
+.bae-kalender__more:hover { text-decoration: underline; }
+
+/* Liste */
+.bae-kalender__list-title {
+    margin: 1.25rem 0 0.5rem;
+    font-size: 1rem;
+    color: var(--bae-muted);
+    font-weight: 500;
+}
+.bae-kalender__list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 0.5rem;
+}
+.bae-kalender__list-item {
+    display: flex;
+    gap: 0.75rem;
+    padding: 0.75rem;
+    border: 1px solid var(--bae-border);
+    border-radius: var(--bae-radius);
+    align-items: flex-start;
+    cursor: pointer;
+}
+.bae-kalender__list-item:hover { background: #f9fafb; }
+
+.bae-kalender__list-date {
+    flex: 0 0 auto;
+    width: 3rem;
+    text-align: center;
+    border-right: 1px solid var(--bae-border);
+    padding-right: 0.75rem;
+}
+.bae-kalender__list-day { font-size: 1.25rem; font-weight: 600; line-height: 1; }
+.bae-kalender__list-mon { font-size: 0.7rem; text-transform: uppercase; color: var(--bae-muted); letter-spacing: 0.05em; }
+.bae-kalender__list-body { flex: 1; min-width: 0; }
+.bae-kalender__list-title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.25rem;
+}
+.bae-kalender__dot {
+    display: inline-block;
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 50%;
+    flex: 0 0 auto;
+}
+.bae-kalender__list-name {
+    font-weight: 600;
+    color: var(--bae-fg);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.bae-kalender__list-meta {
+    font-size: 0.8125rem;
+    color: var(--bae-muted);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+.bae-kalender__tag {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: #f3f4f6;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--bae-fg);
+}
+
+/* Modal */
+.bae-kalender__modal {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+}
+.bae-kalender__modal[hidden] { display: none; }
+.bae-kalender__modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.55);
+}
+.bae-kalender__modal-card {
+    position: relative;
+    background: #fff;
+    color: var(--bae-fg);
+    border-radius: var(--bae-radius);
+    max-width: 520px;
+    width: 100%;
+    padding: 1.5rem;
+    box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25);
+    max-height: 85vh;
+    overflow: auto;
+}
+.bae-kalender__close {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.75rem;
+    background: none;
+    border: none;
+    font-size: 1.5rem;
+    cursor: pointer;
+    color: var(--bae-muted);
+}
+.bae-kalender__modal-body h3 { margin-top: 0; }
+.bae-kalender__modal-meta {
+    color: var(--bae-muted);
+    font-size: 0.875rem;
+    margin-bottom: 0.5rem;
+}
+.bae-kalender__modal-desc { white-space: pre-line; line-height: 1.5; }
+.bae-kalender__modal-cta {
+    display: inline-block;
+    margin-top: 1rem;
+    background: var(--bae-accent);
+    color: var(--bae-accent-fg);
+    padding: 0.5rem 1rem;
+    border-radius: var(--bae-radius);
+    text-decoration: none;
+    font-weight: 600;
+}
+
+.bae-kalender__loading {
+    color: var(--bae-muted);
+    text-align: center;
+    padding: 1rem;
+}
+
+@media (max-width: 640px) {
+    .bae-kalender__cell { min-height: 70px; }
+    .bae-kalender__event { font-size: 0; padding: 4px; }
+    .bae-kalender__event::before { content: ""; display: block; height: 4px; border-radius: 2px; background: currentColor; }
+    .bae-kalender__title { font-size: 1.05rem; }
+    .bae-kalender__filters .bae-kalender__select,
+    .bae-kalender__filters .bae-kalender__input { flex: 1 1 calc(50% - 0.5rem); min-width: 0; }
+}
+
+/* Kildeliste [bae_kilder] */
+.bae-kilder {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #1f2937;
+    display: grid;
+    gap: 1.5rem;
+}
+.bae-kilder--cols-2 { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.bae-kilder--cols-3 { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.bae-kilder__group {
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 1rem 1.25rem;
+    background: #fff;
+}
+.bae-kilder__kategori {
+    margin: 0 0 0.6rem;
+    font-size: 0.85rem;
+    color: #6b7280;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+.bae-kilder__liste {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 0.4rem;
+}
+.bae-kilder__item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.95rem;
+}
+.bae-kilder__dot {
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 50%;
+    flex: 0 0 auto;
+    display: inline-block;
+}
+.bae-kilder__lenke {
+    color: #1f2937;
+    text-decoration: none;
+    border-bottom: 1px solid transparent;
+}
+.bae-kilder__lenke:hover { border-bottom-color: #2563eb; color: #2563eb; }
+.bae-kilder__navn { color: #1f2937; }
+.bae-kilder__badge {
+    margin-left: auto;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 1px 6px;
+    background: #ecfdf5;
+    color: #065f46;
+    border-radius: 999px;
+}
+.bae-kilder__empty {
+    color: #6b7280;
+    font-style: italic;
+}
+
+/* Visningsvalg-knapper */
+.bae-kalender__view-toggle {
+    display: inline-flex;
+    border: 1px solid var(--bae-border);
+    border-radius: var(--bae-radius);
+    overflow: hidden;
+    background: #fff;
+    margin-left: 0.5rem;
+}
+.bae-kalender__view-btn {
+    background: #fff;
+    border: 0;
+    border-right: 1px solid var(--bae-border);
+    padding: 0.4rem 0.85rem;
+    font-size: 0.85rem;
+    cursor: pointer;
+    color: var(--bae-fg);
+    line-height: 1.2;
+}
+.bae-kalender__view-btn:last-child { border-right: 0; }
+.bae-kalender__view-btn:hover { background: #f3f4f6; }
+.bae-kalender__view-btn--active {
+    background: var(--bae-accent);
+    color: var(--bae-accent-fg);
+}
+.bae-kalender__view-btn--active:hover { background: var(--bae-accent); filter: brightness(1.05); }
+
+/* Visningsmoduser – skjul grid/liste basert på modus */
+.bae-kalender--view-kalender .bae-kalender__list,
+.bae-kalender--view-kalender .bae-kalender__list-title {
+    display: none !important;
+}
+.bae-kalender--view-liste .bae-kalender__grid {
+    display: none !important;
+}
+.bae-kalender--view-liste .bae-kalender__list-title {
+    margin-top: 0;
+}
+
+/* Arrangør og sted i list-visningen */
+.bae-kalender__arrangor {
+    color: var(--bae-fg);
+    font-weight: 500;
+}
+.bae-kalender__sted {
+    color: var(--bae-muted);
+}
+.bae-kalender__stedtag--digital {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: #ecfdf5;
+    color: #065f46;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    font-weight: 600;
+    margin-right: 4px;
+}
