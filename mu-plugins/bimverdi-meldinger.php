@@ -58,6 +58,7 @@ if (!defined('ABSPATH')) {
 const BIMVERDI_MELDINGER_DB_VERSION  = '4'; // 2: skjult_a/skjult_b («Skjul samtale»). 3: gjelder_id (siden meldingen ble startet fra). 4: deltakertabell (runde C).
 const BIMVERDI_MELDINGER_MAKS_TEGN   = 5000;
 const BIMVERDI_MELDINGER_MAKS_PER_TIME = 20;
+const BIMVERDI_MELDINGER_MAKS_NYE_PER_DOGN = 5; // Nye samtaler per avsender siste 24 timer (Bård 07.12.2026).
 const BIMVERDI_MELDINGER_EPOST_PAUSE = 1800; // 30 min mellom e-poster per samtale og mottaker.
 const BIMVERDI_MELDINGER_MAKS_MOTTAKERE = 5; // Krav 31 v4, B-040: avsender + 1–5 mottakere (økt fra 3 i des. 2026).
 
@@ -578,6 +579,8 @@ function bv_meldinger_feiltekst($kode, $mottaker_id = 0) {
             return sprintf('%s tar ikke imot meldinger.', bv_meldinger_navn($mottaker_id));
         case 'for_mange':
             return 'Du har sendt mange meldinger på kort tid. Prøv igjen om litt.';
+        case 'for_mange_nye':
+            return sprintf('Du kan starte maks %d nye samtaler per døgn. Du kan fortsatt svare i samtalene du har.', BIMVERDI_MELDINGER_MAKS_NYE_PER_DOGN);
         case 'tom':
             return 'Skriv en melding før du sender.';
         case 'for_lang':
@@ -654,6 +657,25 @@ function bv_meldinger_over_grensen($avsender_id, $vekt = 1) {
         gmdate('Y-m-d H:i:s', time() - HOUR_IN_SECONDS)
     ));
     return $siste_time + max(1, (int) $vekt) > BIMVERDI_MELDINGER_MAKS_PER_TIME;
+}
+
+/**
+ * Hvor mange nye samtaler har avsender startet de siste 24 timene?
+ * En samtale regnes som startet av den som skrev den første meldingen.
+ * En samtale med flere mottakere teller som én.
+ *
+ * @return int
+ */
+function bv_meldinger_nye_siste_dogn($avsender_id) {
+    global $wpdb;
+    $tabell = bv_meldinger_tabell_meldinger();
+    return (int) $wpdb->get_var($wpdb->prepare(
+        "SELECT COUNT(*) FROM {$tabell} m
+         WHERE m.avsender_id = %d AND m.opprettet > %s
+           AND m.id = (SELECT MIN(f.id) FROM {$tabell} f WHERE f.traad_id = m.traad_id)",
+        (int) $avsender_id,
+        gmdate('Y-m-d H:i:s', time() - DAY_IN_SECONDS)
+    ));
 }
 
 /**
@@ -743,6 +765,11 @@ function bv_kan_starte_samtale($avsender_id, array $mottakere) {
         if (!$unntak) {
             return bv_meldinger_feil('tar_ikke_imot', 403, $feilet[0], array('feilet' => $feilet));
         }
+    }
+
+    // Maks 5 nye samtaler per døgn. Svar i samtaler som finnes, teller ikke.
+    if (!$traad && bv_meldinger_nye_siste_dogn($avsender_id) >= BIMVERDI_MELDINGER_MAKS_NYE_PER_DOGN) {
+        return bv_meldinger_feil('for_mange_nye', 429);
     }
 
     if (bv_meldinger_over_grensen($avsender_id, $traad ? 1 : count($ids))) {
