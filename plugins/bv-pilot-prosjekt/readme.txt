@@ -3,7 +3,7 @@ Contributors: verdinettverk
 Tags: skjema, pilot, prosjekt, BIM Verdi, medlemmer
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 0.54.0
+Stable tag: 0.55.0
 License: GPL-2.0-or-later
 
 Registrering og oppdatering av BV-pilot/prosjekt (søknadsskisse for rask avklaring) for innloggede deltakere i BIM Verdi.
@@ -153,8 +153,23 @@ delingsnivået på hver enkelt registrering.
 * Filter `bvp_sections` - legg til, fjern eller endre felt og seksjoner.
 * Filter `bvp_allowed_ext` - tillatte filendelser.
 * Action `bvp_after_save` ( $post_id, $values, $is_submit ).
+* Filter `bvp_prosjektfaser` - fasene for prosjektstatus (nøkkel => etikett). Farge per fase i bvp-form.css (`.bvp-fase--{nøkkel}`); nye faser uten egen farge blir grå.
+* Action `bvp_prosjektstatus_endret` ( $post_id, $fase, $kommentar ).
+
+== Prosjektstatus ==
+
+Hvor langt prosjektet har kommet: fase, kort kommentar (maks 300 tegn) og dato for siste endring.
+Lagres i post meta `bvp_prosjektfase`, `bvp_statuskommentar` og `bvp_status_endret` (Unix-tid).
+
+* Fasene: Idé, Under avklaring, Søknad sendt, Pågår, På vent, Avsluttet, Avslått.
+* Vises øverst på prosjektets side, som pille i [bv_alle_prosjekter] og [bv_mine_prosjekter], i kolonnen «Prosjektstatus» i wp-admin og i CSV-eksporten.
+* Bare administrator (manage_options) kan endre: «Endre status» på prosjektets side, eller metaboksen «Prosjektstatus» i wp-admin.
+* Ikke en del av registreringsskjemaet eller skjemaeditoren. Registrator og medredaktører kan ikke endre den.
 
 == Endringslogg ==
+
+= 0.55.0 =
+* Prosjektstatus: fase, kort kommentar og dato for siste endring. Vises øverst på prosjektets side, i oversiktene, i wp-admin og i CSV-eksporten. Bare administrator kan endre den.
 
 = 0.54.0 =
 * Boksen «Registrert av» viser nå «Forfatter av beskrivelsen»: eieren av registreringen, med foretak.

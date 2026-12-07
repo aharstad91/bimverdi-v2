@@ -258,6 +258,7 @@ class BVP_Admin {
 			'title'         => 'Tittel',
 			'bvp_prosjekt'  => 'Prosjekt',
 			'bvp_status'    => 'Status',
+			'bvp_prosjektfase' => 'Prosjektstatus',
 			'bvp_foretak'   => 'Foretak',
 			'bvp_kontakt'   => 'Kontakt',
 			'bvp_tilgang'   => 'Deling',
@@ -285,6 +286,11 @@ class BVP_Admin {
 					esc_attr( 'publish' === get_post_status( $post_id ) ? 'innsendt' : 'kladd' ),
 					esc_html( BVP_Post_Type::status_label( $post_id ) )
 				);
+				break;
+
+			case 'bvp_prosjektfase':
+				$pille = BVP_Prosjektstatus::pille_html( $post_id );
+				echo '' !== $pille ? $pille : '&ndash;'; // phpcs:ignore WordPress.Security.EscapeOutput
 				break;
 
 			case 'bvp_foretak':
@@ -507,7 +513,7 @@ class BVP_Admin {
 		$out = fopen( 'php://output', 'w' );
 		fwrite( $out, "\xEF\xBB\xBF" ); // BOM for Excel.
 
-		$header = array( 'ID', 'Status', 'Registrert av (bruker)', 'Opprettet', 'Innsendt', 'Sist endret' );
+		$header = array( 'ID', 'Status', 'Registrert av (bruker)', 'Opprettet', 'Innsendt', 'Sist endret', 'Prosjektfase', 'Statuskommentar', 'Status oppdatert' );
 		foreach ( $fields as $field ) {
 			$header[] = $field['label'];
 		}
@@ -523,6 +529,8 @@ class BVP_Admin {
 				(string) get_post_meta( $post->ID, '_bvp_innsendt_dato', true ),
 				get_the_modified_date( 'Y-m-d H:i', $post ),
 			);
+
+			$row = array_merge( $row, BVP_Prosjektstatus::csv_verdier( $post->ID ) );
 
 			foreach ( $fields as $key => $field ) {
 				// Felt som ikke gjelder for denne registreringen står tomme.

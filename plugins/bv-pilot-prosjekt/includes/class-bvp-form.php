@@ -48,6 +48,7 @@ class BVP_Form {
 			self::SLETT_ACTION,
 			BVP_Meldinger::ACTION,
 			BVP_Logg::ACTION,
+			BVP_Prosjektstatus::ACTION,
 		);
 	}
 
@@ -508,6 +509,9 @@ class BVP_Form {
 		if ( ! $egen_side ) {
 			echo '<h2 class="bvp-heading">' . esc_html( get_the_title( $post ) ) . '</h2>';
 		}
+
+		// Prosjektstatus rett under tittelen, over «#ID Registrert av ...».
+		BVP_Prosjektstatus::render_blokk( $post );
 
 		if ( isset( $_GET['bvp_msg'] ) && 'melding_sendt' === sanitize_key( wp_unslash( $_GET['bvp_msg'] ) ) ) {
 			echo '<div class="bvp-notice bvp-notice--success">Meldingen er sendt.</div>';

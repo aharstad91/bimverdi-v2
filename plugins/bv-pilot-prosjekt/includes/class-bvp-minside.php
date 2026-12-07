@@ -286,7 +286,7 @@ class BVP_Minside {
 
 			echo '<tr>';
 			echo '<td><code class="bvp-id">#' . (int) $post->ID . '</code></td>';
-			echo '<td>' . esc_html( get_the_title( $post ) ) . '</td>';
+			echo '<td>' . esc_html( get_the_title( $post ) ) . BVP_Oversikt::fase_html( $post ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput
 			echo '<td>' . BVP_Repository::prosjekt_html( $post ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput
 
 			if ( ! $egne ) {

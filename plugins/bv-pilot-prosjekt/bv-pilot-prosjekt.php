@@ -3,7 +3,7 @@
  * Plugin Name:       BV-pilot/prosjekt
  * Plugin URI:        https://bimverdi.no/
  * Description:       Lar innloggede deltakere i BIM Verdi registrere, lagre som kladd og oppdatere et BV-pilot/prosjekt (søknadsskisse for rask avklaring). Erstatter Formidable-skjema 39. Frontend-skjema via kortkoden [bv_pilot_prosjekt], samt skjemaeditor, oversikt, administratorfelt, e-postvarsel og CSV-eksport i wp-admin.
- * Version:           0.54.0
+ * Version:           0.55.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Verdinettverk AS
@@ -16,7 +16,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'BVP_VERSION', '0.54.0' );
+define( 'BVP_VERSION', '0.55.0' );
 define( 'BVP_FILE', __FILE__ );
 define( 'BVP_PATH', plugin_dir_path( __FILE__ ) );
 define( 'BVP_URL', plugin_dir_url( __FILE__ ) );
@@ -31,6 +31,7 @@ require_once BVP_PATH . 'includes/class-bvp-repository.php';
 require_once BVP_PATH . 'includes/class-bvp-renderer.php';
 require_once BVP_PATH . 'includes/class-bvp-meldinger.php';
 require_once BVP_PATH . 'includes/class-bvp-logg.php';
+require_once BVP_PATH . 'includes/class-bvp-prosjektstatus.php';
 require_once BVP_PATH . 'includes/class-bvp-mail.php';
 require_once BVP_PATH . 'includes/class-bvp-form.php';
 require_once BVP_PATH . 'includes/class-bvp-minside.php';
@@ -55,6 +56,7 @@ function bvp_bootstrap() {
 	BVP_Foretaksside::init();
 	BVP_Meldinger::init();
 	BVP_Logg::init();
+	BVP_Prosjektstatus::init();
 	add_action( 'init', array( 'BVP_Repository', 'maybe_reparer_eierskap' ), 99 );
 
 	if ( is_admin() ) {
