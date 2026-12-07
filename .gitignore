@@ -38,6 +38,8 @@ plugins/*
 !plugins/bv-wp-epostlister/**
 !plugins/stotteordninger-bae/
 !plugins/stotteordninger-bae/**
+!plugins/bae-kalender/
+!plugins/bae-kalender/**
 
 # Ignorer common files
 **/node_modules/
