@@ -24,8 +24,8 @@ class BVK_Notify {
 		if ( ! $post ) {
 			return array();
 		}
-		$title   = wp_strip_all_tags( get_the_title( $post ) );
-		$subject = sprintf( '[%s] %s nevnte deg i en kommentar på «%s»', self::site(), self::name( $c->user_id ), $title );
+		$sted    = self::sted( $post );
+		$subject = sprintf( '[%s] %s nevnte deg i en kommentar %s', self::site(), self::name( $c->user_id ), $sted );
 		$sent    = array();
 		foreach ( array_unique( array_map( 'intval', $user_ids ) ) as $uid ) {
 			$u = get_userdata( $uid );
@@ -33,9 +33,9 @@ class BVK_Notify {
 				continue;
 			}
 			$msg = sprintf(
-				"%s nevnte deg i en kommentar på «%s».\n\nMarkert tekst:\n«%s»\n\nKommentar:\n%s\n\n%s",
+				"%s nevnte deg i en kommentar %s.\n\nMarkert tekst:\n«%s»\n\nKommentar:\n%s\n\n%s",
 				self::name( $c->user_id ),
-				$title,
+				$sted,
 				self::short( $t->quote, 300 ),
 				$c->body,
 				self::open_text( $uid, $post, $t->id )
@@ -63,11 +63,12 @@ class BVK_Notify {
 		if ( ! $to ) {
 			return;
 		}
-		$subject = sprintf( '[%s] Ny kommentar på «%s»', self::site(), wp_strip_all_tags( get_the_title( $post ) ) );
+		$sted    = self::sted( $post );
+		$subject = sprintf( '[%s] Ny kommentar %s', self::site(), $sted );
 		$msg     = sprintf(
-			"%s har kommentert en markering på «%s».\n\nMarkert tekst:\n«%s»\n\nKommentar:\n%s\n\n%s",
+			"%s har kommentert en markering %s.\n\nMarkert tekst:\n«%s»\n\nKommentar:\n%s\n\n%s",
 			self::name( $t->user_id ),
-			wp_strip_all_tags( get_the_title( $post ) ),
+			$sted,
 			self::short( $t->quote, 300 ),
 			$t->body,
 			self::open_text( $to->ID, $post, $t->id )
@@ -91,16 +92,17 @@ class BVK_Notify {
 		$ids = BVK_DB::involved_users( (int) $t->id ); // Har skrevet i eller er nevnt i tråden.
 		$ids = array_diff( array_unique( $ids ), array( (int) $r->user_id ), $skip );
 
-		$subject = sprintf( '[%s] Nytt svar på «%s»', self::site(), wp_strip_all_tags( get_the_title( $post ) ) );
+		$sted    = self::sted( $post );
+		$subject = sprintf( '[%s] Nytt svar %s', self::site(), $sted );
 		foreach ( $ids as $uid ) {
 			$u = get_userdata( $uid );
 			if ( ! $u || ! is_email( $u->user_email ) ) {
 				continue;
 			}
 			$msg = sprintf(
-				"%s har svart i en kommentartråd på «%s».\n\nMarkert tekst:\n«%s»\n\nSvar:\n%s\n\n%s",
+				"%s har svart i en kommentartråd %s.\n\nMarkert tekst:\n«%s»\n\nSvar:\n%s\n\n%s",
 				self::name( $r->user_id ),
-				wp_strip_all_tags( get_the_title( $post ) ),
+				$sted,
 				self::short( $t->quote, 300 ),
 				$r->body,
 				self::open_text( $uid, $post, $t->id )
@@ -114,6 +116,63 @@ class BVK_Notify {
 		foreach ( array_unique( $emails ) as $email ) {
 			wp_mail( $email, $subject, $msg ); // Én e-post per mottaker, så adressene ikke deles.
 		}
+	}
+
+	/**
+	 * «i Prosjekter på «Tittel»»: hvor kommentaren står, med navnet fra
+	 * hovedmenyen. Uten treff i menyen bare «på «Tittel»».
+	 */
+	private static function sted( $post ) {
+		$tittel = '«' . wp_strip_all_tags( get_the_title( $post ) ) . '»';
+		$omrade = self::omrade( $post );
+		return ( '' !== $omrade ? 'i ' . $omrade . ' ' : '' ) . 'på ' . $tittel;
+	}
+
+	/**
+	 * Navnet på punktet i hovedmenyen siden hører til (Kunnskap, Arrangement,
+	 * Prosjekter ...). Innholdstyper slås opp direkte; sider via menyen,
+	 * også når det er en overordnet side som står i menyen.
+	 */
+	private static function omrade( $post ) {
+		$typer = array(
+			'bv_pilot_prosjekt' => 'Prosjekter',
+			'kunnskapskilde'    => 'Kunnskap',
+			'arrangement'       => 'Arrangement',
+			'artikkel'          => 'Artikler',
+			'post'              => 'Artikler',
+			'verktoy'           => 'Verktøy',
+		);
+		if ( isset( $typer[ $post->post_type ] ) ) {
+			return (string) apply_filters( 'bvk_notify_omrade', $typer[ $post->post_type ], $post );
+		}
+		if ( 'page' !== $post->post_type ) {
+			return (string) apply_filters( 'bvk_notify_omrade', '', $post );
+		}
+
+		$steder = get_nav_menu_locations();
+		$items  = ! empty( $steder['primary'] ) ? wp_get_nav_menu_items( (int) $steder['primary'] ) : array();
+		$items  = is_array( $items ) ? $items : array();
+		$per_id = array();
+		foreach ( $items as $item ) {
+			$per_id[ (int) $item->ID ] = $item;
+		}
+
+		$sider = array_merge( array( (int) $post->ID ), array_map( 'intval', get_post_ancestors( $post ) ) );
+		$navn  = '';
+		foreach ( $sider as $side_id ) {
+			foreach ( $items as $item ) {
+				if ( 'post_type' !== $item->type || (int) $item->object_id !== $side_id ) {
+					continue;
+				}
+				$topp = $item;
+				while ( (int) $topp->menu_item_parent && isset( $per_id[ (int) $topp->menu_item_parent ] ) ) {
+					$topp = $per_id[ (int) $topp->menu_item_parent ];
+				}
+				$navn = wp_strip_all_tags( html_entity_decode( $topp->title, ENT_QUOTES, 'UTF-8' ) );
+				break 2;
+			}
+		}
+		return (string) apply_filters( 'bvk_notify_omrade', $navn, $post );
 	}
 
 	private static function site() {

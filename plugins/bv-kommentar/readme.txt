@@ -1,5 +1,5 @@
 === BV-kommentar ===
-Versjon: 0.5.0
+Versjon: 0.6.0
 Krever: WordPress 6.4+, PHP 7.4+
 
 Lar innloggede brukere som er koblet til et foretak, markere ord og avsnitt på
@@ -80,6 +80,7 @@ innholdsområdet, og oversikt over alle tråder på nettstedet.
 - Handlinger: bvk_thread_created, bvk_reply_created, bvk_deleted, bvk_mentioned
 
 == Endringer ==
+0.6.0 – E-postvarslene sier hvor kommentaren står, med navnet fra hovedmenyen: «nevnte deg i en kommentar i Prosjekter på «…»».
 0.5.0 – Nevn brukere uten foretak, skriv kommentar før foretakskobling, send tilbake til avsnittet etterpå.
 0.4.0 – Prosjekter, verktøy, arrangementer og kunnskapskilder slått på, med innholdsområde per innholdstype.
 0.3.0 – Krav om foretak. Alle ser at det er kommentert, med beskjed om innlogging/foretak.
