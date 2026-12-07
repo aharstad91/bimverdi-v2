@@ -1,0 +1,27 @@
+.bimverdi-doffin-wrap .bimverdi-cpv-group {
+	margin-top: 1.5em;
+	padding: 1em;
+	background: #fff;
+	border: 1px solid #dcdcde;
+	border-radius: 4px;
+}
+
+.bimverdi-doffin-wrap .bimverdi-cpv-group h2 {
+	margin-top: 0;
+	border-bottom: 1px solid #e2e4e7;
+	padding-bottom: 0.5em;
+}
+
+.bimverdi-cpv-table code {
+	background: #f0f0f1;
+	padding: 2px 6px;
+	border-radius: 3px;
+}
+
+.bimverdi-cpv-row.bimverdi-hidden {
+	display: none;
+}
+
+#bimverdi-cpv-filter {
+	margin-right: 6px;
+}

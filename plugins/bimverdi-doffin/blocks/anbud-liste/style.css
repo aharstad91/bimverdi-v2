@@ -1,0 +1,80 @@
+.wp-block-bimverdi-doffin-anbud-liste {
+	margin: 1.5em 0;
+}
+
+.wp-block-bimverdi-doffin-anbud-liste .bimverdi-doffin-heading {
+	margin: 0 0 0.75em;
+	font-size: 1.4em;
+	line-height: 1.2;
+}
+
+.wp-block-bimverdi-doffin-anbud-liste .bimverdi-doffin-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.wp-block-bimverdi-doffin-anbud-liste .bimverdi-doffin-item {
+	padding: 1em 0;
+	border-top: 1px solid #e2e4e7;
+}
+
+.wp-block-bimverdi-doffin-anbud-liste .bimverdi-doffin-item:last-child {
+	border-bottom: 1px solid #e2e4e7;
+}
+
+.wp-block-bimverdi-doffin-anbud-liste .bimverdi-doffin-title {
+	display: inline-block;
+	font-size: 1.1em;
+	font-weight: 600;
+	text-decoration: none;
+	margin-bottom: 0.25em;
+}
+
+.wp-block-bimverdi-doffin-anbud-liste .bimverdi-doffin-title:hover {
+	text-decoration: underline;
+}
+
+.wp-block-bimverdi-doffin-anbud-liste .bimverdi-doffin-meta {
+	font-size: 0.9em;
+	color: #555;
+	margin-bottom: 0.4em;
+}
+
+.wp-block-bimverdi-doffin-anbud-liste .bimverdi-doffin-meta span {
+	margin-right: 0.75em;
+}
+
+.wp-block-bimverdi-doffin-anbud-liste .bimverdi-doffin-buyer {
+	font-weight: 600;
+	color: #222;
+}
+
+.wp-block-bimverdi-doffin-anbud-liste .bimverdi-doffin-deadline {
+	color: #b32d2e;
+}
+
+.wp-block-bimverdi-doffin-anbud-liste .bimverdi-doffin-description {
+	margin: 0.25em 0 0.5em;
+	color: #333;
+	line-height: 1.45;
+}
+
+.wp-block-bimverdi-doffin-anbud-liste .bimverdi-doffin-cpv code {
+	background: #f0f0f1;
+	padding: 1px 6px;
+	border-radius: 3px;
+	font-size: 0.85em;
+	margin-right: 4px;
+}
+
+.wp-block-bimverdi-doffin-anbud-liste .bimverdi-doffin-error,
+.wp-block-bimverdi-doffin-anbud-liste .bimverdi-doffin-empty {
+	padding: 1em;
+	background: #fafafa;
+	border-left: 4px solid #ddd;
+}
+
+.wp-block-bimverdi-doffin-anbud-liste .bimverdi-doffin-error {
+	border-left-color: #b32d2e;
+}
