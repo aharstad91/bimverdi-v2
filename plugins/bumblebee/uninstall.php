@@ -35,6 +35,12 @@ $wpdb->query( "DROP TABLE IF EXISTS {$vectors}" );
 $rg = $wpdb->prefix . 'bbee_resource_groups';
 // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
 $wpdb->query( "DROP TABLE IF EXISTS {$rg}" );
+// Samtalehistorikken (BBEE_Conversations).
+foreach ( array( 'bbee_conversations', 'bbee_conversation_turns' ) as $bbee_table ) {
+	$bbee_table = $wpdb->prefix . $bbee_table;
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
+	$wpdb->query( "DROP TABLE IF EXISTS {$bbee_table}" );
+}
 
 // Fjern crawl-tilstander.
 // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL

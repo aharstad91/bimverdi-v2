@@ -336,8 +336,10 @@ class BBEE_Plugin {
 	public static function activate() {
 		require_once BBEE_PLUGIN_DIR . 'includes/class-bbee-indexer.php';
 		require_once BBEE_PLUGIN_DIR . 'includes/class-bbee-themes.php';
+		require_once BBEE_PLUGIN_DIR . 'includes/class-bbee-conversations.php';
 		BBEE_Indexer::create_table();
 		BBEE_Themes::create_table();
+		BBEE_Conversations::create_tables();
 
 		update_option( 'bbee_db_version', BBEE_VERSION, false );
 
@@ -385,6 +387,9 @@ class BBEE_Plugin {
 		$this->crawler->register_hooks();
 		BBEE_Standards::register_hooks();
 
+		// Samtalene til en bruker slettes sammen med brukeren.
+		add_action( 'deleted_user', array( 'BBEE_Conversations', 'delete_for_user' ) );
+
 		if ( is_admin() ) {
 			$this->admin = new BBEE_Admin( $this->indexer, $this->crawler );
 			$this->admin->register_hooks();
@@ -419,6 +424,7 @@ class BBEE_Plugin {
 		}
 		BBEE_Indexer::create_table();
 		BBEE_Themes::create_table();
+		BBEE_Conversations::create_tables();
 		update_option( 'bbee_db_version', BBEE_VERSION, false );
 
 		// Bumblebee: ingen automatisk merkevare-migrering (popup skal ikke slås på).

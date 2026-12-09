@@ -17,17 +17,34 @@
 	var newBtn = document.getElementById('bbee-new');
 	var suggestions = document.getElementById('bbee-suggestions');
 	var greeting = document.getElementById('bbee-greeting');
+	var navList = document.getElementById('bbee-nav-list');
+	var navEmpty = document.getElementById('bbee-nav-empty');
+	var navToggle = document.getElementById('bbee-nav-toggle');
+	var navClose = document.getElementById('bbee-nav-close');
+	var scrim = document.getElementById('bbee-nav-scrim');
 
-	var STORE_KEY = 'bbee-app-samtale';
-	var history = [];   // {role, content} som sendes til REST
-	var turns = [];     // alt som vises, for å kunne gjenopprette samtalen
+	var URL_PARAM = 'samtale';
+	var NAV_KEY = 'bbee-nav-lukket';
+	var narrow = window.matchMedia('(max-width: 900px)');
+
+	/*
+	 * Samtalen som vises. 0 = ny samtale som ikke er lagret ennå.
+	 * Serveren lagrer spørsmål og svar og lager historikken til svarmodellen.
+	 */
+	var conversationId = 0;
+	var conversations = []; // {id, title, updated} til sidepanelet
+	/* Øker når brukeren bytter samtale. Et svar som kommer etter et bytte, vises ikke i feil samtale. */
+	var view = 0;
 	var busy = false;
+	var loading = false; // en lagret samtale hentes
+
 
 	var ICONS = {
 		copy: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>',
 		check: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
 		up: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>',
-		down: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg>'
+		down: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg>',
+		trash: '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>'
 	};
 
 	/* ---------- Oppstart ---------- */
@@ -45,9 +62,29 @@
 		suggestions.appendChild(b);
 	});
 
-	restore();
+	// Samtaler lagret i fanen før historikken kom, brukes ikke lenger.
+	try { window.sessionStorage.removeItem('bbee-app-samtale'); } catch (e) { /* valgfritt */ }
+
+	setupNav();
+	loadList();
+	var startId = idFromUrl();
+	if (startId) {
+		openConversation(startId, false);
+	} else {
+		setEmpty(true);
+	}
 	autosize();
 	input.focus();
+
+	// Tilbake og fram i nettleseren bytter samtale.
+	window.addEventListener('popstate', function () {
+		var id = idFromUrl();
+		if (id) {
+			openConversation(id, false);
+		} else {
+			reset(false);
+		}
+	});
 
 	input.addEventListener('input', function () {
 		autosize();
@@ -67,7 +104,7 @@
 	});
 
 	if (newBtn) {
-		newBtn.addEventListener('click', reset);
+		newBtn.addEventListener('click', function () { reset(true); });
 	}
 
 	/* ---------- Samtale ---------- */
@@ -88,64 +125,400 @@
 		}
 		setEmpty(false);
 		addUser(text);
-		turns.push({ kind: 'user', text: text });
-		var priorHistory = history.slice();
-		history.push({ role: 'user', content: text });
-		save();
 
 		setBusy(true);
 		var thinking = addThinking();
+		var myView = view;
 
-		fetch(CFG.restUrl, {
-			method: 'POST',
-			credentials: 'same-origin',
-			headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': CFG.nonce },
-			body: JSON.stringify({ message: text, history: priorHistory, nonce: CFG.nonce })
-		})
-			.then(function (res) {
-				return res.json().then(function (data) { return { ok: res.ok, data: data }; });
-			})
+		api(CFG.restUrl, 'POST', { message: text, conversation_id: conversationId, nonce: CFG.nonce })
 			.then(function (r) {
+				if (myView !== view) {
+					// Brukeren byttet samtale mens svaret ble laget. Svaret er lagret, og listen oppdateres.
+					loadList();
+					// Er samtalen åpnet igjen i mellomtiden, mangler svaret i visningen. Hent den på nytt.
+					var savedId = r.data && r.data.conversation_id ? parseInt(r.data.conversation_id, 10) : 0;
+					// Ikke hvis brukeren allerede har stilt et nytt spørsmål i den.
+					if (savedId && savedId === conversationId && (!busy || loading)) {
+						openConversation(savedId, false);
+					}
+					return;
+				}
 				remove(thinking);
 				if (!r.ok) {
 					var msg = (r.data && r.data.message) ? r.data.message : T.error;
 					addError(msg);
-					history.pop();
+					if (r.data && r.data.code === 'bbee_conversation_not_found') {
+						// Samtalen ble slettet i en annen fane. Neste spørsmål starter en ny.
+						conversationId = 0;
+						setUrl(0, false);
+						loadList();
+					}
 					return;
 				}
-				var answer = (r.data && r.data.answer) ? String(r.data.answer) : '';
-				var sources = (r.data && r.data.sources) ? r.data.sources : [];
-				var logId = (r.data && r.data.log_id) ? r.data.log_id : '';
-				var extra = {
-					groups: (r.data && r.data.resource_groups) ? r.data.resource_groups : [],
-					standards: (r.data && r.data.standard_links) ? r.data.standard_links : []
-				};
-				addBot(answer, sources, logId, extra);
-				history.push({ role: 'assistant', content: answer });
-				turns.push({ kind: 'bot', text: answer, sources: sources, logId: logId, groups: extra.groups, standards: extra.standards });
-				save();
+				var d = r.data || {};
+				addBot(d.answer ? String(d.answer) : '', d.sources || [], d.log_id || '', {
+					groups: d.resource_groups || [],
+					standards: d.standard_links || []
+				});
+				if (d.conversation_id && !conversationId) {
+					conversationId = parseInt(d.conversation_id, 10) || 0;
+					setUrl(conversationId, false);
+				}
+				loadList();
 			})
 			.catch(function () {
+				if (myView !== view) {
+					return;
+				}
 				remove(thinking);
 				addError(T.error);
-				history.pop();
 			})
 			.then(function () {
+				if (myView !== view) {
+					return;
+				}
 				setBusy(false);
 				input.focus();
 			});
 	}
 
-	function reset() {
-		history = [];
-		turns = [];
+	/* Tøm visningen før en annen samtale vises. Svar som er på vei, vises ikke. */
+	function clearView() {
+		view++;
 		thread.innerHTML = '';
-		save();
+		thread.classList.remove('is-loading');
+		loading = false;
+		setBusy(false);
+	}
+
+	/* Ny, tom samtale. push = legg et nytt steg i nettleserhistorikken. */
+	function reset(push) {
+		clearView();
+		conversationId = 0;
+		if (push) {
+			setUrl(0, true);
+		}
+		markActive();
 		setEmpty(true);
 		input.value = '';
 		autosize();
 		updateSend();
+		closeNavIfNarrow();
 		input.focus();
+	}
+
+	/* Åpne en lagret samtale. */
+	function openConversation(id, push) {
+		clearView();
+		conversationId = id;
+		if (push) {
+			setUrl(id, true);
+		}
+		markActive();
+		setEmpty(false);
+		closeNavIfNarrow();
+		thread.classList.add('is-loading');
+		// Ingen nye spørsmål før de gamle meldingene vises. Ellers havner de i feil rekkefølge.
+		loading = true;
+		setBusy(true);
+		var myView = view;
+
+		api(CFG.conversationsUrl + '/' + id, 'GET')
+			.then(function (r) {
+				if (myView !== view) {
+					return;
+				}
+				thread.classList.remove('is-loading');
+				loading = false;
+				setBusy(false);
+				if (!r.ok) {
+					conversationId = 0;
+					setUrl(0, false);
+					markActive();
+					addError((r.data && r.data.message) ? r.data.message : (T.loadError || T.error));
+					return;
+				}
+				(r.data.turns || []).forEach(function (t) {
+					if (t.kind === 'user') {
+						addUser(t.text);
+					} else {
+						addBot(t.text, t.sources || [], t.logId || '', { groups: t.groups || [], standards: t.standards || [] });
+					}
+				});
+				if (!(r.data.turns || []).length) {
+					setEmpty(true);
+				}
+				if (scroll) {
+					scroll.scrollTop = scroll.scrollHeight;
+				}
+			})
+			.catch(function () {
+				if (myView !== view) {
+					return;
+				}
+				thread.classList.remove('is-loading');
+				loading = false;
+				setBusy(false);
+				addError(T.loadError || T.error);
+			});
+	}
+
+	/* ---------- Sidepanel med tidligere samtaler ---------- */
+
+	function setupNav() {
+		if (!navToggle) {
+			return;
+		}
+		try {
+			if (window.localStorage.getItem(NAV_KEY) === '1') {
+				app.classList.add('is-nav-closed');
+			}
+		} catch (e) { /* valgfritt */ }
+		updateNavToggle();
+
+		navToggle.addEventListener('click', function () {
+			if (narrow.matches) {
+				setNavOpen(!app.classList.contains('is-nav-open'));
+				return;
+			}
+			var closed = app.classList.toggle('is-nav-closed');
+			try { window.localStorage.setItem(NAV_KEY, closed ? '1' : '0'); } catch (e) { /* valgfritt */ }
+			updateNavToggle();
+		});
+		if (navClose) {
+			navClose.addEventListener('click', function () { setNavOpen(false); navToggle.focus(); });
+		}
+		if (scrim) {
+			scrim.addEventListener('click', function () { setNavOpen(false); });
+		}
+		document.addEventListener('keydown', function (e) {
+			if (e.key === 'Escape' && app.classList.contains('is-nav-open')) {
+				setNavOpen(false);
+				navToggle.focus();
+			}
+		});
+		var onChange = function () {
+			app.classList.remove('is-nav-open');
+			updateNavToggle();
+		};
+		if (narrow.addEventListener) {
+			narrow.addEventListener('change', onChange);
+		} else if (narrow.addListener) {
+			narrow.addListener(onChange);
+		}
+	}
+
+	function setNavOpen(open) {
+		app.classList.toggle('is-nav-open', open);
+		updateNavToggle();
+		if (open) {
+			// Chrome flytter ikke fokus inn i panelet mens det glir inn (0,2 s). Vent til det er på plass.
+			window.setTimeout(function () {
+				if (!app.classList.contains('is-nav-open')) {
+					return;
+				}
+				var first = navList.querySelector('.bbee-nav__link');
+				(first || navClose).focus();
+			}, 250);
+		}
+	}
+
+	function closeNavIfNarrow() {
+		if (narrow.matches && app.classList.contains('is-nav-open')) {
+			setNavOpen(false);
+		}
+	}
+
+	function updateNavToggle() {
+		if (!navToggle) {
+			return;
+		}
+		var visible = narrow.matches ? app.classList.contains('is-nav-open') : !app.classList.contains('is-nav-closed');
+		navToggle.setAttribute('aria-expanded', visible ? 'true' : 'false');
+		var label = visible ? (T.hideNav || 'Skjul samtalelisten') : (T.showNav || 'Vis samtalelisten');
+		navToggle.setAttribute('aria-label', label);
+		navToggle.title = label;
+	}
+
+	function loadList() {
+		if (!navList) {
+			return;
+		}
+		api(CFG.conversationsUrl, 'GET').then(function (r) {
+			if (r.ok && r.data && r.data.conversations) {
+				conversations = r.data.conversations;
+				renderList();
+			}
+		}).catch(function () { /* listen er valgfri */ });
+	}
+
+	/* Samtalene gruppert etter dato, nyeste først. */
+	function renderList() {
+		navList.innerHTML = '';
+		navEmpty.hidden = conversations.length > 0;
+
+		var groups = [];
+		var byLabel = {};
+		conversations.forEach(function (c) {
+			var label = dateGroup(c.updated);
+			if (!byLabel[label]) {
+				byLabel[label] = [];
+				groups.push(label);
+			}
+			byLabel[label].push(c);
+		});
+
+		groups.forEach(function (label) {
+			var group = div('bbee-nav__group');
+			var h = document.createElement('p');
+			h.className = 'bbee-nav__label';
+			h.textContent = label;
+			group.appendChild(h);
+
+			var ul = document.createElement('ul');
+			ul.className = 'bbee-nav__list';
+			byLabel[label].forEach(function (c) { ul.appendChild(renderItem(c)); });
+			group.appendChild(ul);
+			navList.appendChild(group);
+		});
+		markActive();
+	}
+
+	function renderItem(c) {
+		var li = document.createElement('li');
+		li.className = 'bbee-nav__item';
+		li.setAttribute('data-id', String(c.id));
+
+		var a = document.createElement('a');
+		a.className = 'bbee-nav__link';
+		a.href = urlFor(c.id);
+		a.textContent = c.title;
+		a.title = c.title;
+		a.addEventListener('click', function (e) {
+			// Ctrl-, Cmd- og midtklikk åpner samtalen i en ny fane som vanlig.
+			if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+				return;
+			}
+			e.preventDefault();
+			if (c.id === conversationId) {
+				closeNavIfNarrow();
+				return;
+			}
+			openConversation(c.id, true);
+		});
+		li.appendChild(a);
+
+		var del = actionButton(ICONS.trash, (T.deleteConv || 'Slett samtalen') + ': ' + c.title);
+		del.className = 'bbee-nav__del';
+		del.title = T.deleteConv || 'Slett samtalen';
+		del.addEventListener('click', function () { deleteConversation(c); });
+		li.appendChild(del);
+		return li;
+	}
+
+	function deleteConversation(c) {
+		var question = (T.confirmDelete || 'Vil du slette samtalen «%s»? Du kan ikke angre.').replace('%s', c.title);
+		if (!window.confirm(question)) {
+			return;
+		}
+		api(CFG.conversationsUrl + '/' + c.id, 'DELETE').then(function (r) {
+			if (!r.ok && r.status !== 404) {
+				window.alert((r.data && r.data.message) ? r.data.message : T.error);
+				return;
+			}
+			conversations = conversations.filter(function (x) { return x.id !== c.id; });
+			renderList();
+			if (c.id === conversationId) {
+				reset(false);
+				setUrl(0, false);
+			}
+		}).catch(function () {
+			window.alert(T.error);
+		});
+	}
+
+	function markActive() {
+		if (!navList) {
+			return;
+		}
+		Array.prototype.forEach.call(navList.querySelectorAll('.bbee-nav__item'), function (li) {
+			var active = parseInt(li.getAttribute('data-id'), 10) === conversationId;
+			li.classList.toggle('is-active', active);
+			var link = li.querySelector('.bbee-nav__link');
+			if (active) {
+				link.setAttribute('aria-current', 'page');
+			} else {
+				link.removeAttribute('aria-current');
+			}
+		});
+	}
+
+	/* «I dag», «I går», «Siste 7 dager», «Siste 30 dager» eller «Eldre», etter lokal tid. */
+	function dateGroup(updated) {
+		var d = new Date((updated || 0) * 1000);
+		var today = new Date();
+		today.setHours(0, 0, 0, 0);
+		var days = Math.floor((today - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
+		if (days <= 0) {
+			return T.today || 'I dag';
+		}
+		if (days === 1) {
+			return T.yesterday || 'I går';
+		}
+		if (days < 7) {
+			return T.week || 'Siste 7 dager';
+		}
+		if (days < 30) {
+			return T.month || 'Siste 30 dager';
+		}
+		return T.older || 'Eldre';
+	}
+
+	/* ---------- Adresse og REST ---------- */
+
+	function idFromUrl() {
+		var v = new URLSearchParams(window.location.search).get(URL_PARAM);
+		var id = parseInt(v || '', 10);
+		return id > 0 ? id : 0;
+	}
+
+	function urlFor(id) {
+		var u = new URL(window.location.href);
+		u.hash = '';
+		if (id) {
+			u.searchParams.set(URL_PARAM, String(id));
+		} else {
+			u.searchParams.delete(URL_PARAM);
+		}
+		return u.toString();
+	}
+
+	/* push = nytt steg i nettleserhistorikken. Ellers byttes bare adressen. */
+	function setUrl(id, push) {
+		var url = urlFor(id);
+		if (url === window.location.href) {
+			return;
+		}
+		try {
+			window.history[push ? 'pushState' : 'replaceState']({ samtale: id }, '', url);
+		} catch (e) { /* valgfritt */ }
+	}
+
+	function api(url, method, body) {
+		var opts = {
+			method: method,
+			credentials: 'same-origin',
+			headers: { 'X-WP-Nonce': CFG.nonce }
+		};
+		if (body) {
+			opts.headers['Content-Type'] = 'application/json';
+			opts.body = JSON.stringify(body);
+		}
+		return fetch(url, opts).then(function (res) {
+			return res.json().catch(function () { return null; }).then(function (data) {
+				return { ok: res.ok, status: res.status, data: data };
+			});
+		});
 	}
 
 	/* ---------- Visning ---------- */
@@ -642,36 +1015,5 @@
 		if (scroll) {
 			scroll.scrollTop = scroll.scrollHeight;
 		}
-	}
-
-	/* Samtalen overlever en omlasting i samme fane. */
-	function save() {
-		try {
-			window.sessionStorage.setItem(STORE_KEY, JSON.stringify({ history: history, turns: turns }));
-		} catch (e) { /* lagring er valgfri */ }
-	}
-
-	function restore() {
-		var data = null;
-		try {
-			data = JSON.parse(window.sessionStorage.getItem(STORE_KEY) || 'null');
-		} catch (e) {
-			data = null;
-		}
-		if (!data || !data.turns || !data.turns.length) {
-			setEmpty(true);
-			return;
-		}
-		history = data.history || [];
-		turns = data.turns;
-		setEmpty(false);
-		turns.forEach(function (t) {
-			if (t.kind === 'user') {
-				addUser(t.text);
-			} else {
-				// Samtaler lagret før #70 har bare sources. De vises som før, uten ressursboks.
-				addBot(t.text, t.sources || [], t.logId || '', { groups: t.groups || [], standards: t.standards || [] });
-			}
-		});
 	}
 })();

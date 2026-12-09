@@ -47,7 +47,38 @@ class BBEE_Rest {
 				'args'                => array(
 					'message' => array( 'required' => true, 'type' => 'string', 'sanitize_callback' => 'sanitize_textarea_field' ),
 					'history' => array( 'required' => false, 'type' => 'array' ),
+					// Med samtale-ID lagres spørsmålet og svaret i historikken, og
+					// historikken til svarmodellen hentes fra databasen. 0 = ny samtale.
+					// Uten parameteren lagres ingenting (popup-boblen og kortkoden).
+					'conversation_id' => array( 'required' => false, 'type' => 'integer', 'minimum' => 0 ),
 					'nonce'   => array( 'required' => false, 'type' => 'string' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/conversations',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( $this, 'handle_list_conversations' ),
+				'permission_callback' => array( $this, 'permission_check' ),
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/conversations/(?P<id>\\d+)',
+			array(
+				array(
+					'methods'             => 'GET',
+					'callback'            => array( $this, 'handle_get_conversation' ),
+					'permission_callback' => array( $this, 'permission_check' ),
+				),
+				array(
+					'methods'             => 'DELETE',
+					'callback'            => array( $this, 'handle_delete_conversation' ),
+					'permission_callback' => array( $this, 'permission_check' ),
 				),
 			)
 		);
@@ -66,6 +97,100 @@ class BBEE_Rest {
 				),
 			)
 		);
+	}
+
+	/**
+	 * Samtalene til brukeren, nyeste først.
+	 *
+	 * @return WP_REST_Response
+	 */
+	public function handle_list_conversations() {
+		return rest_ensure_response( array( 'conversations' => BBEE_Conversations::list_for_user( get_current_user_id() ) ) );
+	}
+
+	/**
+	 * Én samtale med alle meldingene.
+	 *
+	 * @param WP_REST_Request $request Forespørsel.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function handle_get_conversation( $request ) {
+		$id   = (int) $request->get_param( 'id' );
+		$conv = BBEE_Conversations::get_owned( $id, get_current_user_id() );
+		if ( ! $conv ) {
+			return $this->conversation_not_found();
+		}
+		return rest_ensure_response(
+			array(
+				'id'    => (int) $conv['id'],
+				'title' => (string) $conv['title'],
+				'turns' => BBEE_Conversations::turns( $id ),
+			)
+		);
+	}
+
+	/**
+	 * Slett en samtale.
+	 *
+	 * @param WP_REST_Request $request Forespørsel.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function handle_delete_conversation( $request ) {
+		if ( ! BBEE_Conversations::delete( (int) $request->get_param( 'id' ), get_current_user_id() ) ) {
+			return $this->conversation_not_found();
+		}
+		return rest_ensure_response( array( 'deleted' => true ) );
+	}
+
+	/**
+	 * Samme svar når samtalen ikke finnes og når den tilhører en annen bruker.
+	 *
+	 * @return WP_Error
+	 */
+	protected function conversation_not_found() {
+		return new WP_Error( 'bbee_conversation_not_found', __( 'Fant ikke samtalen. Den kan være slettet.', 'bumblebee' ), array( 'status' => 404 ) );
+	}
+
+	/**
+	 * Lagre spørsmålet og svaret i samtalen, når chatten ba om det.
+	 *
+	 * @param WP_REST_Request $request  Forespørsel.
+	 * @param string          $message  Spørsmålet.
+	 * @param array           $response Svaret som går til nettleseren.
+	 * @return array Svaret, med conversation_id når det ble lagret.
+	 */
+	protected function remember( $request, $message, $response ) {
+		$requested = $request->get_param( 'conversation_id' );
+		if ( null === $requested ) {
+			return $response;
+		}
+		$user_id = get_current_user_id();
+		$id      = (int) $requested;
+
+		if ( $id <= 0 ) {
+			$id = BBEE_Conversations::create( $user_id, $message );
+			if ( ! $id ) {
+				return $response;
+			}
+		}
+
+		$saved = BBEE_Conversations::add_turn(
+			$id,
+			$user_id,
+			$message,
+			(string) $response['answer'],
+			array(
+				'sources'   => $response['sources'],
+				'log_id'    => $response['log_id'],
+				'groups'    => $response['resource_groups'],
+				'standards' => $response['standard_links'],
+			)
+		);
+		// Ikke lagret: samtalen ble slettet i en annen fane mens svaret ble laget. Svaret vises likevel.
+		if ( $saved ) {
+			$response['conversation_id'] = $id;
+		}
+		return $response;
 	}
 
 	/**
@@ -125,7 +250,16 @@ class BBEE_Rest {
 			return new WP_Error( 'bbee_not_configured', __( 'Bumblebee er ikke ferdig satt opp ennå (mangler API-nøkkel).', 'bumblebee' ), array( 'status' => 503 ) );
 		}
 
-		$history      = $this->sanitize_history( $request->get_param( 'history' ) );
+		// I en lagret samtale kommer historikken fra databasen, ikke fra nettleseren.
+		$conversation_id = (int) $request->get_param( 'conversation_id' );
+		if ( $conversation_id > 0 ) {
+			if ( ! BBEE_Conversations::get_owned( $conversation_id, get_current_user_id() ) ) {
+				return $this->conversation_not_found();
+			}
+			$history = $this->sanitize_history( BBEE_Conversations::history( $conversation_id ) );
+		} else {
+			$history = $this->sanitize_history( $request->get_param( 'history' ) );
+		}
 		$search_query = $this->search_query( $message, $history, $settings );
 
 		$max_sources = isset( $settings['max_sources'] ) ? (int) $settings['max_sources'] : 6;
@@ -137,14 +271,18 @@ class BBEE_Rest {
 
 		if ( empty( $sources ) ) {
 			return rest_ensure_response(
-				array(
-					'answer'       => __( 'Jeg fant ikke dekning for dette spørsmålet i kunnskapskildene på nettstedet. Prøv gjerne å omformulere, eller still et mer spesifikt spørsmål.', 'bumblebee' ),
-					'sources'         => array(),
-					'resource_groups' => array(),
-					'standard_links'  => array(),
-					'no_coverage'     => true,
-					'search_query' => $search_query,
-					'log_id'       => BBEE_Log::add( $message, 0 ),
+				$this->remember(
+					$request,
+					$message,
+					array(
+						'answer'       => __( 'Jeg fant ikke dekning for dette spørsmålet i kunnskapskildene på nettstedet. Prøv gjerne å omformulere, eller still et mer spesifikt spørsmål.', 'bumblebee' ),
+						'sources'         => array(),
+						'resource_groups' => array(),
+						'standard_links'  => array(),
+						'no_coverage'     => true,
+						'search_query' => $search_query,
+						'log_id'       => BBEE_Log::add( $message, 0 ),
+					)
 				)
 			);
 		}
@@ -200,17 +338,21 @@ class BBEE_Rest {
 		);
 
 		return rest_ensure_response(
-			array(
-				'answer'          => $answer,
-				'sources'         => $shown,
-				'all_sources'     => $sources,
-				// Uten dekning viser vi ingen ressurser, så brukeren ikke tror at de svarer på spørsmålet.
-				'resource_groups' => $no_coverage ? array() : $this->resource_groups( $sources ),
-				// Standarder som er nevnt i svaret, med lenke til siden om dem på BIM Verdi.
-				'standard_links'  => BBEE_Standards::links_for( $answer ),
-				'no_coverage'     => $no_coverage,
-				'search_query' => $search_query,
-				'log_id'       => BBEE_Log::add( $message, count( $shown ) ),
+			$this->remember(
+				$request,
+				$message,
+				array(
+					'answer'          => $answer,
+					'sources'         => $shown,
+					'all_sources'     => $sources,
+					// Uten dekning viser vi ingen ressurser, så brukeren ikke tror at de svarer på spørsmålet.
+					'resource_groups' => $no_coverage ? array() : $this->resource_groups( $sources ),
+					// Standarder som er nevnt i svaret, med lenke til siden om dem på BIM Verdi.
+					'standard_links'  => BBEE_Standards::links_for( $answer ),
+					'no_coverage'     => $no_coverage,
+					'search_query' => $search_query,
+					'log_id'       => BBEE_Log::add( $message, count( $shown ) ),
+				)
 			)
 		);
 	}
