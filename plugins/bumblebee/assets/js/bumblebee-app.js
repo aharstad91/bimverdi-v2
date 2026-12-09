@@ -37,6 +37,8 @@
 	var view = 0;
 	var busy = false;
 	var loading = false; // en lagret samtale hentes
+	/* Samtalen ble slettet i en annen fane. Neste spørsmål tømmer visningen og starter en ny samtale. */
+	var detached = false;
 
 
 	var ICONS = {
@@ -123,10 +125,15 @@
 		if (busy) {
 			return;
 		}
+		if (detached) {
+			detached = false;
+			thread.innerHTML = '';
+		}
 		setEmpty(false);
 		addUser(text);
 
 		setBusy(true);
+		var askedId = conversationId;
 		var thinking = addThinking();
 		var myView = view;
 
@@ -148,10 +155,7 @@
 					var msg = (r.data && r.data.message) ? r.data.message : T.error;
 					addError(msg);
 					if (r.data && r.data.code === 'bbee_conversation_not_found') {
-						// Samtalen ble slettet i en annen fane. Neste spørsmål starter en ny.
-						conversationId = 0;
-						setUrl(0, false);
-						loadList();
+						detach();
 					}
 					return;
 				}
@@ -160,6 +164,12 @@
 					groups: d.resource_groups || [],
 					standards: d.standard_links || []
 				});
+				if (askedId && !d.conversation_id) {
+					// Svaret ble ikke lagret: samtalen ble slettet i en annen fane mens svaret ble laget.
+					addError(T.deletedElsewhere);
+					detach();
+					return;
+				}
 				if (d.conversation_id && !conversationId) {
 					conversationId = parseInt(d.conversation_id, 10) || 0;
 					setUrl(conversationId, false);
@@ -182,9 +192,18 @@
 			});
 	}
 
+	/* Samtalen finnes ikke lenger. Neste spørsmål starter en ny samtale i en tom visning. */
+	function detach() {
+		conversationId = 0;
+		detached = true;
+		setUrl(0, false);
+		loadList();
+	}
+
 	/* Tøm visningen før en annen samtale vises. Svar som er på vei, vises ikke. */
 	function clearView() {
 		view++;
+		detached = false;
 		thread.innerHTML = '';
 		thread.classList.remove('is-loading');
 		loading = false;

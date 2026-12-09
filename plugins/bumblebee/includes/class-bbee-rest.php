@@ -50,7 +50,8 @@ class BBEE_Rest {
 					// Med samtale-ID lagres spørsmålet og svaret i historikken, og
 					// historikken til svarmodellen hentes fra databasen. 0 = ny samtale.
 					// Uten parameteren lagres ingenting (popup-boblen og kortkoden).
-					'conversation_id' => array( 'required' => false, 'type' => 'integer', 'minimum' => 0 ),
+					// Øvre grense (2^53 − 1), så et flyttall som 1e100 ikke godtas som heltall og lager en ny samtale.
+					'conversation_id' => array( 'required' => false, 'type' => 'integer', 'minimum' => 0, 'maximum' => 9007199254740991 ),
 					'nonce'   => array( 'required' => false, 'type' => 'string' ),
 				),
 			)
@@ -250,13 +251,16 @@ class BBEE_Rest {
 			return new WP_Error( 'bbee_not_configured', __( 'Bumblebee er ikke ferdig satt opp ennå (mangler API-nøkkel).', 'bumblebee' ), array( 'status' => 503 ) );
 		}
 
-		// I en lagret samtale kommer historikken fra databasen, ikke fra nettleseren.
+		// Når chatten lagrer samtalen, kommer historikken fra databasen, ikke fra nettleseren.
+		// Da får svarmodellen bare det brukeren ser i samtalen. En ny samtale (0) har ingen historikk.
 		$conversation_id = (int) $request->get_param( 'conversation_id' );
 		if ( $conversation_id > 0 ) {
 			if ( ! BBEE_Conversations::get_owned( $conversation_id, get_current_user_id() ) ) {
 				return $this->conversation_not_found();
 			}
 			$history = $this->sanitize_history( BBEE_Conversations::history( $conversation_id ) );
+		} elseif ( null !== $request->get_param( 'conversation_id' ) ) {
+			$history = array();
 		} else {
 			$history = $this->sanitize_history( $request->get_param( 'history' ) );
 		}
