@@ -3,7 +3,7 @@
  * Plugin Name:       BV Bumblebee
  * Plugin URI:        https://bimverdi.no/
  * Description:        Kopi av BV BusyBIM (0.11.4) som videreutvikles og sammenlignes med ByggChat ALFA. Bruker egne tabeller, innstillinger og kortkode [bumblebee], så den ikke påvirker BusyBIM.
- * Version:           0.1.0
+ * Version:           0.2.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            BIM Verdi
@@ -23,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 // ---------------------------------------------------------------------------
 // Konstanter
 // ---------------------------------------------------------------------------
-define( 'BBEE_VERSION', '0.1.0' );
+define( 'BBEE_VERSION', '0.2.0' );
 define( 'BBEE_PLUGIN_FILE', __FILE__ );
 define( 'BBEE_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'BBEE_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
