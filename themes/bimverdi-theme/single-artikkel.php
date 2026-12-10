@@ -133,16 +133,20 @@ $temagrupper = get_the_terms(get_the_ID(), 'temagruppe');
                 <?php endif; ?>
 
                 <!-- Author & meta -->
-                <div class="flex flex-col sm:flex-row sm:items-center gap-4 pt-4 border-t border-gray-200">
+                <div class="pt-4 border-t border-gray-200">
 
-                    <!-- Author + medforfattere, side om side -->
-                    <div class="flex flex-wrap items-start gap-x-6 gap-y-3">
-                        <div class="flex items-center gap-3">
+                    <!-- Forfatter + medforfattere: inntil 3 side om side, resten brytes til ny rad (Bård 10.12.2026) -->
+                    <style>
+                    .bv-forfattere { display: grid; grid-template-columns: 1fr; gap: 16px 24px; }
+                    @media (min-width: 640px) { .bv-forfattere { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+                    </style>
+                    <div class="bv-forfattere">
+                        <div class="flex items-start gap-3">
                             <img src="<?php echo esc_url($author_avatar); ?>" alt="<?php echo esc_attr($author_name); ?>" class="w-12 h-12 rounded-full bg-[#F5F5F4] object-cover">
                             <div>
                                 <div class="font-semibold text-gray-900"><?php echo esc_html($author_name); ?></div>
                                 <?php if ($company_name) : ?>
-                                    <a href="<?php echo esc_url($company_url); ?>" class="text-sm text-orange-600 hover:underline">
+                                    <a href="<?php echo esc_url($company_url); ?>" class="block text-sm text-orange-600 hover:underline">
                                         <?php echo esc_html($company_name); ?>
                                     </a>
                                 <?php endif; ?>
@@ -151,12 +155,12 @@ $temagrupper = get_the_terms(get_the_ID(), 'temagruppe');
                             </div>
                         </div>
                         <?php foreach ($medforfattere as $mf) : ?>
-                            <div class="flex items-center gap-3">
+                            <div class="flex items-start gap-3">
                                 <img src="<?php echo esc_url($mf['avatar']); ?>" alt="<?php echo esc_attr($mf['navn']); ?>" class="w-12 h-12 rounded-full bg-[#F5F5F4] object-cover">
                                 <div>
                                     <div class="font-semibold text-gray-900"><?php echo esc_html($mf['navn']); ?></div>
                                     <?php if ($mf['foretak_navn']) : ?>
-                                        <a href="<?php echo esc_url($mf['foretak_url']); ?>" class="text-sm text-orange-600 hover:underline">
+                                        <a href="<?php echo esc_url($mf['foretak_url']); ?>" class="block text-sm text-orange-600 hover:underline">
                                             <?php echo esc_html($mf['foretak_navn']); ?>
                                         </a>
                                     <?php endif; ?>
@@ -166,8 +170,8 @@ $temagrupper = get_the_terms(get_the_ID(), 'temagruppe');
                         <?php endforeach; ?>
                     </div>
 
-                    <!-- Date & Reading time -->
-                    <div class="sm:ml-auto flex items-center gap-1 text-sm text-gray-500">
+                    <!-- Date & Reading time, under forfatterne -->
+                    <div class="mt-4 flex items-center gap-1 text-sm text-gray-500">
                         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
                         <?php echo bimverdi_format_date(); ?>
                         <span class="mx-1">&middot;</span>
