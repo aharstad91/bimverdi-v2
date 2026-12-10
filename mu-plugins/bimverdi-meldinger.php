@@ -2230,3 +2230,43 @@ add_action('template_redirect', function () {
     }
     update_user_meta(get_current_user_id(), 'bv_ta_imot_meldinger', empty($_POST['bv_ta_imot_meldinger']) ? '0' : '1');
 }, 5);
+
+/**
+ * Samme valg på brukerprofilen i wp-admin, så admin kan slå det av for
+ * brukere som ikke er personer, f.eks. «KI-agenten busyBIM» (Bård 10.12.2026).
+ * Av = ingen «Send lukket melding»-knapp til brukeren noe sted.
+ */
+add_action('edit_user_profile', 'bv_meldinger_admin_profilfelt');
+add_action('show_user_profile', 'bv_meldinger_admin_profilfelt');
+function bv_meldinger_admin_profilfelt($user) {
+    if (!current_user_can('manage_options')) {
+        return;
+    }
+    ?>
+    <h2>Lukkede meldinger</h2>
+    <table class="form-table" role="presentation">
+        <tr>
+            <th scope="row">Ta imot lukkede meldinger</th>
+            <td>
+                <input type="hidden" name="bv_meldinger_admin_innstilling" value="1">
+                <label>
+                    <input type="checkbox" name="bv_ta_imot_meldinger" value="1" <?php checked(bv_meldinger_tar_imot($user->ID)); ?>>
+                    Vis «Send lukket melding» til denne brukeren
+                </label>
+                <p class="description">Slå av for brukere som ikke er personer, f.eks. KI-agenter.</p>
+            </td>
+        </tr>
+    </table>
+    <?php
+}
+
+add_action('edit_user_profile_update', 'bv_meldinger_admin_profilfelt_lagre');
+add_action('personal_options_update', 'bv_meldinger_admin_profilfelt_lagre');
+function bv_meldinger_admin_profilfelt_lagre($user_id) {
+    // WordPress har allerede sjekket nonce (update-user_{id}) før disse hookene.
+    if (!current_user_can('manage_options') || !current_user_can('edit_user', $user_id)
+        || !isset($_POST['bv_meldinger_admin_innstilling'])) {
+        return;
+    }
+    update_user_meta((int) $user_id, 'bv_ta_imot_meldinger', empty($_POST['bv_ta_imot_meldinger']) ? '0' : '1');
+}
