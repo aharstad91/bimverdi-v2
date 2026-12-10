@@ -23,7 +23,12 @@ if (empty($author_name)) {
     $author_name = get_the_author_meta('user_login', $author_id);
 }
 $author_avatar = get_avatar_url($author_id, array('size' => 80));
-$medforfattere_ids = get_field('artikkel_medforfattere');
+// Medforfattere som rene ID-er uansett ACF-returformat (prod kan avvike fra
+// acf-json), uten hovedforfatteren selv.
+$medforfattere_ids = function_exists('bimverdi_artikkel_medforfatter_ids')
+    ? bimverdi_artikkel_medforfatter_ids(get_the_ID())
+    : array_map('intval', (array) get_field('artikkel_medforfattere', get_the_ID(), false));
+$medforfattere_ids = array_values(array_diff(array_filter($medforfattere_ids), array($author_id)));
 
 // Category from taxonomy (artikkelkategori) instead of ACF field
 $artikkel_kategorier = wp_get_post_terms(get_the_ID(), 'artikkelkategori');
@@ -43,6 +48,29 @@ $company_url = '';
 if ($artikkel_bedrift) {
     $company_name = get_the_title($artikkel_bedrift);
     $company_url = get_permalink($artikkel_bedrift);
+}
+
+// Medforfattere vises side om side med forfatteren, øverst og i «Om forfatteren»
+// (Bård 10.12.2026). Foretaket er medforfatterens eget, ikke artikkelens.
+$medforfattere = array();
+foreach ($medforfattere_ids as $uid) {
+    $u = get_userdata($uid);
+    if (!$u) {
+        continue;
+    }
+    $navn = $u->display_name ?: trim($u->first_name . ' ' . $u->last_name) ?: $u->user_login;
+    $foretak_id = function_exists('bimverdi_artikkel_bruker_foretak_id')
+        ? bimverdi_artikkel_bruker_foretak_id($uid)
+        : (int) get_user_meta($uid, 'bimverdi_company_id', true);
+    $foretak_ok = $foretak_id && get_post_status($foretak_id) === 'publish';
+    $medforfattere[] = array(
+        'id'           => (int) $uid,
+        'navn'         => $navn,
+        'avatar'       => get_avatar_url($uid, array('size' => 80)),
+        'bio'          => get_the_author_meta('description', $uid),
+        'foretak_navn' => $foretak_ok ? get_the_title($foretak_id) : '',
+        'foretak_url'  => $foretak_ok ? get_permalink($foretak_id) : '',
+    );
 }
 
 // Get temagrupper
@@ -107,33 +135,35 @@ $temagrupper = get_the_terms(get_the_ID(), 'temagruppe');
                 <!-- Author & meta -->
                 <div class="flex flex-col sm:flex-row sm:items-center gap-4 pt-4 border-t border-gray-200">
 
-                    <!-- Author -->
-                    <div class="flex items-center gap-3">
-                        <img src="<?php echo esc_url($author_avatar); ?>" alt="<?php echo esc_attr($author_name); ?>" class="w-12 h-12 rounded-full bg-[#F5F5F4] object-cover">
-                        <div>
-                            <div class="font-semibold text-gray-900"><?php echo esc_html($author_name); ?></div>
-                            <?php if ($company_name) : ?>
-                                <a href="<?php echo esc_url($company_url); ?>" class="text-sm text-orange-600 hover:underline">
-                                    <?php echo esc_html($company_name); ?>
-                                </a>
-                            <?php endif; ?>
-                            <?php if (!empty($medforfattere_ids)) : ?>
-                                <div class="text-sm text-gray-500 mt-0.5">
-                                    med <?php
-                                    $names = array();
-                                    foreach ($medforfattere_ids as $uid) {
-                                        $u = get_userdata($uid);
-                                        if ($u) {
-                                            $names[] = esc_html($u->display_name);
-                                        }
-                                    }
-                                    echo implode(', ', $names);
-                                    ?>
-                                </div>
-                            <?php endif; ?>
-                            <?php // Lukket melding (krav 31): hovedforfatter her, medforfattere i «Om forfatteren» nederst.
-                            get_template_part('parts/components/lukket-melding-knapp', null, ['mottaker_id' => $author_id]); ?>
+                    <!-- Author + medforfattere, side om side -->
+                    <div class="flex flex-wrap items-start gap-x-6 gap-y-3">
+                        <div class="flex items-center gap-3">
+                            <img src="<?php echo esc_url($author_avatar); ?>" alt="<?php echo esc_attr($author_name); ?>" class="w-12 h-12 rounded-full bg-[#F5F5F4] object-cover">
+                            <div>
+                                <div class="font-semibold text-gray-900"><?php echo esc_html($author_name); ?></div>
+                                <?php if ($company_name) : ?>
+                                    <a href="<?php echo esc_url($company_url); ?>" class="text-sm text-orange-600 hover:underline">
+                                        <?php echo esc_html($company_name); ?>
+                                    </a>
+                                <?php endif; ?>
+                                <?php // Lukket melding (krav 31) til hver forfatter.
+                                get_template_part('parts/components/lukket-melding-knapp', null, ['mottaker_id' => $author_id]); ?>
+                            </div>
                         </div>
+                        <?php foreach ($medforfattere as $mf) : ?>
+                            <div class="flex items-center gap-3">
+                                <img src="<?php echo esc_url($mf['avatar']); ?>" alt="<?php echo esc_attr($mf['navn']); ?>" class="w-12 h-12 rounded-full bg-[#F5F5F4] object-cover">
+                                <div>
+                                    <div class="font-semibold text-gray-900"><?php echo esc_html($mf['navn']); ?></div>
+                                    <?php if ($mf['foretak_navn']) : ?>
+                                        <a href="<?php echo esc_url($mf['foretak_url']); ?>" class="text-sm text-orange-600 hover:underline">
+                                            <?php echo esc_html($mf['foretak_navn']); ?>
+                                        </a>
+                                    <?php endif; ?>
+                                    <?php get_template_part('parts/components/lukket-melding-knapp', null, ['mottaker_id' => $mf['id']]); ?>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
                     </div>
 
                     <!-- Date & Reading time -->
@@ -247,7 +277,7 @@ $temagrupper = get_the_terms(get_the_ID(), 'temagruppe');
                 <div class="flex flex-col sm:flex-row gap-4">
                     <img src="<?php echo esc_url($author_avatar); ?>" alt="<?php echo esc_attr($author_name); ?>" class="w-20 h-20 rounded-full bg-[#F5F5F4] object-cover">
                     <div class="flex-1">
-                        <h3 class="font-semibold text-[#1A1A1A] mb-1">Om forfatteren</h3>
+                        <h3 class="font-semibold text-[#1A1A1A] mb-1"><?php echo $medforfattere ? 'Om forfatterne' : 'Om forfatteren'; ?></h3>
                         <p class="text-[#1A1A1A] font-medium"><?php echo esc_html($author_name); ?></p>
                         <?php
                         $author_bio = get_the_author_meta('description', $author_id);
@@ -264,28 +294,27 @@ $temagrupper = get_the_terms(get_the_ID(), 'temagruppe');
                             </a>
                         <?php endif; ?>
                         <div><?php get_template_part('parts/components/lukket-melding-knapp', null, ['mottaker_id' => $author_id]); ?></div>
-                        <?php if (!empty($medforfattere_ids)) : ?>
-                            <div class="mt-4 pt-4 border-t border-[#E5E0D8]">
-                                <h4 class="text-sm font-semibold text-[#57534E] mb-2">Medforfattere</h4>
-                                <div class="flex flex-wrap gap-3">
-                                    <?php foreach ($medforfattere_ids as $uid) :
-                                        $u = get_userdata($uid);
-                                        if (!$u) continue;
-                                        $u_avatar = get_avatar_url($uid, array('size' => 40));
-                                    ?>
-                                    <div class="flex items-center gap-2">
-                                        <img src="<?php echo esc_url($u_avatar); ?>" alt="<?php echo esc_attr($u->display_name); ?>" class="w-8 h-8 rounded-full bg-[#F5F5F4] object-cover">
-                                        <div>
-                                            <span class="text-sm text-[#57534E]"><?php echo esc_html($u->display_name); ?></span>
-                                            <?php get_template_part('parts/components/lukket-melding-knapp', null, ['mottaker_id' => (int) $uid]); ?>
-                                        </div>
-                                    </div>
-                                    <?php endforeach; ?>
-                                </div>
-                            </div>
-                        <?php endif; ?>
                     </div>
                 </div>
+                <?php foreach ($medforfattere as $mf) : ?>
+                    <div class="flex flex-col sm:flex-row gap-4 mt-8">
+                        <img src="<?php echo esc_url($mf['avatar']); ?>" alt="<?php echo esc_attr($mf['navn']); ?>" class="w-20 h-20 rounded-full bg-[#F5F5F4] object-cover">
+                        <div class="flex-1">
+                            <p class="text-[#1A1A1A] font-medium"><?php echo esc_html($mf['navn']); ?></p>
+                            <?php if ($mf['bio']) : ?>
+                                <p class="text-[#5A5A5A] text-sm mt-1 mb-3"><?php echo esc_html($mf['bio']); ?></p>
+                            <?php endif; ?>
+                            <?php if ($mf['foretak_navn']) : ?>
+                                <p class="text-[#5A5A5A] text-sm mb-3"><?php echo esc_html($mf['foretak_navn']); ?></p>
+                                <a href="<?php echo esc_url($mf['foretak_url']); ?>" class="inline-flex items-center gap-1.5 text-sm font-medium text-[#FF8B5E] hover:underline">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>
+                                    Se foretakets profil
+                                </a>
+                            <?php endif; ?>
+                            <div><?php get_template_part('parts/components/lukket-melding-knapp', null, ['mottaker_id' => $mf['id']]); ?></div>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
             </div>
         </div>
     </div>
