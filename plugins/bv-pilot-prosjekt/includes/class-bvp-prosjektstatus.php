@@ -240,10 +240,40 @@ class BVP_Prosjektstatus {
 	}
 
 	/**
+	 * Innsending og synlighet, hentet automatisk fra registreringen.
+	 *
+	 * Kladd/Innsendt følger innleggsstatusen. Synligheten følger
+	 * delingsnivået (kladd er alltid «Ikke delt»).
+	 *
+	 * @param WP_Post $post
+	 * @return string HTML
+	 */
+	public static function automatisk_html( $post ) {
+		$innsendt = 'publish' === $post->post_status;
+		$merke    = BVP_Access::visibility_badge( (int) $post->ID );
+		$nivaer   = BVP_Access::levels();
+
+		// Hele navnet på nivået, ikke kortformen fra listene.
+		$etikett = ( 'kladd' !== $merke['nokkel'] && isset( $nivaer[ $merke['nokkel'] ]['label'] ) )
+			? $nivaer[ $merke['nokkel'] ]['label']
+			: $merke['etikett'];
+
+		return sprintf(
+			'<span class="bvp-status bvp-status--%1$s">%2$s</span> <span class="bvp-synlig bvp-synlig--%3$s" title="%4$s">%5$s</span>',
+			esc_attr( $innsendt ? 'innsendt' : 'kladd' ),
+			esc_html( BVP_Post_Type::status_label( $post ) ),
+			esc_attr( $merke['nokkel'] ),
+			esc_attr( $merke['tittel'] ),
+			esc_html( $etikett )
+		);
+	}
+
+	/**
 	 * Statusblokka øverst på registreringens side.
 	 *
-	 * Uten status vises ingenting for vanlige brukere. Administrator ser
-	 * «Ingen status satt» og kan endre statusen.
+	 * Første linje viser alltid innsending og synlighet (automatisk).
+	 * Andre linje viser fasen administrator har satt. Uten fase vises
+	 * den ikke for vanlige brukere; administrator ser «Ingen fase satt».
 	 *
 	 * @param WP_Post $post
 	 */
@@ -251,12 +281,17 @@ class BVP_Prosjektstatus {
 		$status = self::hent( $post->ID );
 		$admin  = self::kan_endre();
 
+		echo '<section class="bvp-prosjektstatus" id="bvp-prosjektstatus" aria-label="Prosjektstatus">';
+		echo '<p class="bvp-prosjektstatus__linje"><strong class="bvp-prosjektstatus__ledetekst">Status:</strong> ';
+		echo self::automatisk_html( $post ); // phpcs:ignore WordPress.Security.EscapeOutput
+		echo '</p>';
+
 		if ( ! $admin && ! self::har_status( $status ) ) {
+			echo '</section>';
 			return;
 		}
 
-		echo '<section class="bvp-prosjektstatus" id="bvp-prosjektstatus" aria-label="Prosjektstatus">';
-		echo '<p class="bvp-prosjektstatus__linje"><strong class="bvp-prosjektstatus__ledetekst">Status:</strong> ';
+		echo '<p class="bvp-prosjektstatus__linje"><strong class="bvp-prosjektstatus__ledetekst">Fase:</strong> ';
 
 		if ( self::har_status( $status ) ) {
 			echo self::pille_html( $status ); // phpcs:ignore WordPress.Security.EscapeOutput
@@ -269,7 +304,7 @@ class BVP_Prosjektstatus {
 				echo ' <span class="bvp-prosjektstatus__dato">Oppdatert ' . esc_html( self::dato( $status['endret'] ) ) . '</span>';
 			}
 		} else {
-			echo '<span class="bvp-prosjektstatus__ingen">Ingen status satt</span>';
+			echo '<span class="bvp-prosjektstatus__ingen">Ingen fase satt</span>';
 		}
 
 		echo '</p>';
@@ -291,7 +326,7 @@ class BVP_Prosjektstatus {
 		$tekster = array(
 			'lagret'  => array( 'success', 'Lagret' ),
 			'uendret' => array( 'success', 'Ingen endringer å lagre' ),
-			'feil'    => array( 'error', 'Statusen ble ikke lagret: ukjent fase.' ),
+			'feil'    => array( 'error', 'Fasen ble ikke lagret: ukjent fase.' ),
 		);
 
 		$kode = sanitize_key( wp_unslash( $_GET['bvp_status'] ) ); // phpcs:ignore WordPress.Security.NonceVerification
@@ -318,7 +353,7 @@ class BVP_Prosjektstatus {
 		<p class="bvp-prosjektstatus__felt">
 			<label for="<?php echo esc_attr( $id_prefiks ); ?>-fase">Fase</label><br>
 			<select id="<?php echo esc_attr( $id_prefiks ); ?>-fase" name="bvp_prosjektfase">
-				<option value="" <?php selected( $status['fase'], '' ); ?>>Ingen status</option>
+				<option value="" <?php selected( $status['fase'], '' ); ?>>Ingen fase</option>
 				<?php foreach ( self::faser() as $nokkel => $etikett ) : ?>
 					<option value="<?php echo esc_attr( $nokkel ); ?>" <?php selected( $status['fase'], $nokkel ); ?>><?php echo esc_html( $etikett ); ?></option>
 				<?php endforeach; ?>
@@ -332,7 +367,7 @@ class BVP_Prosjektstatus {
 	}
 
 	/**
-	 * «Endre status» på enkeltsiden (kun administrator).
+	 * «Endre fase» på enkeltsiden (kun administrator).
 	 *
 	 * @param WP_Post $post
 	 * @param array   $status
@@ -341,14 +376,14 @@ class BVP_Prosjektstatus {
 		$apen = ! empty( $_GET['bvp_status'] ) && 'feil' === sanitize_key( wp_unslash( $_GET['bvp_status'] ) ); // phpcs:ignore WordPress.Security.NonceVerification
 		?>
 		<details class="bvp-prosjektstatus__endre"<?php echo $apen ? ' open' : ''; ?>>
-			<summary>Endre status</summary>
+			<summary>Endre fase</summary>
 			<form class="bvp-prosjektstatus__skjema" method="post" action="<?php echo esc_url( BVP_Form::post_url() ); ?>">
 				<?php echo BVP_Form::post_felt(); // phpcs:ignore WordPress.Security.EscapeOutput ?>
 				<input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION ); ?>">
 				<input type="hidden" name="bvp_post_id" value="<?php echo (int) $post->ID; ?>">
 				<?php wp_nonce_field( self::NONCE . '_' . (int) $post->ID, 'bvp_prosjektstatus_nonce' ); ?>
 				<?php self::render_felt( $status, 'bvp-prosjektstatus' ); ?>
-				<p><button type="submit" class="bvp-button">Lagre status</button></p>
+				<p><button type="submit" class="bvp-button">Lagre fase</button></p>
 			</form>
 		</details>
 		<?php
@@ -365,12 +400,12 @@ class BVP_Prosjektstatus {
 		exit;
 	}
 
-	/** Ta imot «Lagre status». */
+	/** Ta imot «Lagre fase». */
 	public static function handle() {
 		$post_id = isset( $_POST['bvp_post_id'] ) ? absint( $_POST['bvp_post_id'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification
 
 		if ( ! self::kan_endre() ) {
-			wp_die( 'Bare administrator kan endre prosjektstatus.', 'Ingen tilgang', array( 'response' => 403 ) );
+			wp_die( 'Bare administrator kan endre prosjektfasen.', 'Ingen tilgang', array( 'response' => 403 ) );
 		}
 
 		$nonce = isset( $_POST['bvp_prosjektstatus_nonce'] ) ? sanitize_text_field( wp_unslash( $_POST['bvp_prosjektstatus_nonce'] ) ) : '';
@@ -413,7 +448,7 @@ class BVP_Prosjektstatus {
 
 		add_meta_box(
 			'bvp-prosjektstatus',
-			'Prosjektstatus',
+			'Prosjektfase',
 			array( __CLASS__, 'render_meta_box' ),
 			BVP_Post_Type::POST_TYPE,
 			'side',
@@ -441,7 +476,7 @@ class BVP_Prosjektstatus {
 			echo '<p class="description">Oppdatert ' . esc_html( self::dato( $status['endret'] ) ) . '.</p>';
 		}
 
-		echo '<p class="description">Vises øverst på prosjektets side. Bare administrator kan endre statusen.</p>';
+		echo '<p class="description">Vises øverst på prosjektets side. Bare administrator kan endre fasen. Innsending og synlighet vises automatisk ved siden av.</p>';
 		echo '</div>';
 	}
 

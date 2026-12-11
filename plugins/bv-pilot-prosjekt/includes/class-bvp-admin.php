@@ -258,7 +258,7 @@ class BVP_Admin {
 			'title'         => 'Tittel',
 			'bvp_prosjekt'  => 'Prosjekt',
 			'bvp_status'    => 'Status',
-			'bvp_prosjektfase' => 'Prosjektstatus',
+			'bvp_prosjektfase' => 'Fase',
 			'bvp_foretak'   => 'Foretak',
 			'bvp_kontakt'   => 'Kontakt',
 			'bvp_tilgang'   => 'Deling',
