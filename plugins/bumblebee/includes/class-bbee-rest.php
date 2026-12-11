@@ -216,12 +216,12 @@ class BBEE_Rest {
 	 */
 	public function permission_check( $request ) {
 		if ( ! is_user_logged_in() ) {
-			return new WP_Error( 'bbee_login_required', __( 'Du må være innlogget for å bruke Bumblebee.', 'bumblebee' ), array( 'status' => 401 ) );
+			return new WP_Error( 'bbee_login_required', __( 'Du må være innlogget for å bruke ByggChat.', 'bumblebee' ), array( 'status' => 401 ) );
 		}
 
 		$allowed = apply_filters( 'bbee_user_can_chat', BBEE_Plugin::user_can_chat(), $request );
 		if ( ! $allowed ) {
-			return new WP_Error( 'bbee_forbidden', __( 'Kontoen din har ikke tilgang til Bumblebee.', 'bumblebee' ), array( 'status' => 403 ) );
+			return new WP_Error( 'bbee_forbidden', __( 'Kontoen din har ikke tilgang til ByggChat.', 'bumblebee' ), array( 'status' => 403 ) );
 		}
 
 		$nonce = $request->get_param( 'nonce' );
@@ -248,7 +248,7 @@ class BBEE_Rest {
 
 		$client = $this->make_client( $settings, (int) $settings['max_tokens'] );
 		if ( ! $client->is_configured() ) {
-			return new WP_Error( 'bbee_not_configured', __( 'Bumblebee er ikke ferdig satt opp ennå (mangler API-nøkkel).', 'bumblebee' ), array( 'status' => 503 ) );
+			return new WP_Error( 'bbee_not_configured', __( 'ByggChat er ikke ferdig satt opp ennå (mangler API-nøkkel).', 'bumblebee' ), array( 'status' => 503 ) );
 		}
 
 		// Når chatten lagrer samtalen, kommer historikken fra databasen, ikke fra nettleseren.

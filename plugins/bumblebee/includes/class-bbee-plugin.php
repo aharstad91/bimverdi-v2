@@ -76,7 +76,7 @@ class BBEE_Plugin {
 			'openai_temperature' => 0.2,
 			'system_prompt'   => self::default_system_prompt(),
 			'welcome_message' => __( 'Hei! Still meg et spørsmål, så finner jeg svar i innholdet på BIM Verdi: kunnskapskilder, artikler, verktøy, arrangementer og prosjekter.', 'bumblebee' ),
-			'assistant_name'  => 'Bumblebee',
+			'assistant_name'  => 'ByggChat',
 
 			// Gjenfinning: fulltext | semantic | hybrid.
 			'retriever'       => 'hybrid',
@@ -142,7 +142,7 @@ class BBEE_Plugin {
 	 * @return string
 	 */
 	public static function default_system_prompt() {
-		return "Du er Bumblebee, en kunnskapsassistent for byggenæringen på nettstedet BIM Verdi. "
+		return "Du er ByggChat, en kunnskapsassistent for byggenæringen på nettstedet BIM Verdi. "
 			. "Målgruppen er fagfolk i bygg, anlegg og eiendom (BAE).\n\n"
 			. "GRUNNREGLER\n"
 			. "- Svar bare ut fra de nummererte kildene som følger med spørsmålet. Ikke bruk egen forhåndskunnskap.\n"

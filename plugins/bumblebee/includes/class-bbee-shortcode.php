@@ -160,7 +160,7 @@ class BBEE_Shortcode {
 			</div>
 			<div class="bbee-locked-body">
 				<div class="bbee-lock-icon" aria-hidden="true">🔒</div>
-				<p class="bbee-locked-text"><?php esc_html_e( 'Bumblebee er kun tilgjengelig for registrerte, innloggede brukere.', 'bumblebee' ); ?></p>
+				<p class="bbee-locked-text"><?php esc_html_e( 'ByggChat er kun tilgjengelig for registrerte, innloggede brukere.', 'bumblebee' ); ?></p>
 				<a class="bbee-login-btn" href="<?php echo esc_url( $login_url ); ?>"><?php esc_html_e( 'Logg inn', 'bumblebee' ); ?></a>
 			</div>
 		</div>
@@ -210,7 +210,7 @@ class BBEE_Shortcode {
 					<defs>
 						<path id="bbee-ring-path" d="M 50,50 m -39,0 a 39,39 0 1,1 78,0 a 39,39 0 1,1 -78,0" />
 					</defs>
-					<text text-anchor="middle"><textPath href="#bbee-ring-path" xlink:href="#bbee-ring-path" startOffset="25%"><?php esc_html_e( 'Spør Bumblebee', 'bumblebee' ); ?></textPath></text>
+					<text text-anchor="middle"><textPath href="#bbee-ring-path" xlink:href="#bbee-ring-path" startOffset="25%"><?php esc_html_e( 'Spør ByggChat', 'bumblebee' ); ?></textPath></text>
 				</svg>
 				<img class="bbee-launcher-icon" src="<?php echo esc_url( BBEE_PLUGIN_URL . 'assets/images/busybim-logo.png' ); ?>" alt="" aria-hidden="true" />
 			</button>
