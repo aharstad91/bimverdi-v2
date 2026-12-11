@@ -116,7 +116,7 @@ class BBEE_OpenAI_Client {
 	 */
 	public function chat( $system, $messages ) {
 		if ( ! $this->is_configured() ) {
-			return new WP_Error( 'bbee_no_api_key', __( 'Ingen API-nøkkel er satt for Bumblebee.', 'bumblebee' ) );
+			return new WP_Error( 'bbee_no_api_key', __( 'Ingen API-nøkkel er satt for ByggChat.', 'bumblebee' ) );
 		}
 
 		$body = array(

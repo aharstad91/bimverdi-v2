@@ -414,7 +414,7 @@ $error_message = $error_messages[$error] ?? '';
         </div>
 
         <div class="auth-form-wrapper">
-            <p class="auth-velkommen"><strong>Velkommen!</strong> Registrering/innlogging er nødvendig for å legge inn kunnskapskilder, bruke ByggChat ALFA (pilot), meldinger m.m.</p>
+            <p class="auth-velkommen"><strong>Velkommen!</strong> Registrering/innlogging er nødvendig for å legge inn kunnskapskilder, bruke ByggChat, meldinger m.m.</p>
             <div class="auth-card">
                 <div class="auth-card-header">
                     <h2>Logg inn</h2>

@@ -55,13 +55,10 @@ html { scroll-padding-top: 5rem; }
                 </a>
             </div>
 
-            <!-- ByggChat ALFA: hjelpemiddel, åpnes i ny fane -->
+            <!-- ByggChat: hjelpemiddel, åpnes i ny fane -->
             <style>
-                .bv-byggchat-link{display:flex;align-items:center;gap:0.75rem;color:#FF8B5E;font-weight:700;font-size:0.875rem;line-height:1.25;text-decoration:underline;}
-                .bv-byggchat-link:hover{color:#E67A4E;}
-                .bv-byggchat-link img{height:48px;width:auto;flex-shrink:0;}
-                .bv-byggchat-link span{max-width:16rem;}
-                @media (max-width:767px){.bv-byggchat-link span{display:none;}.bv-byggchat-link img{height:40px;}}
+                .bv-byggchat-link{display:flex;align-items:center;min-height:44px;color:#9A421E;font-weight:700;font-size:0.875rem;line-height:1.25;text-decoration:underline;}
+                .bv-byggchat-link:hover{color:#713015;}
             </style>
             <script>
                 // Åpner ByggChat i et eget vindu på høyre del av skjermen, delvis over
@@ -81,9 +78,8 @@ html { scroll-padding-top: 5rem; }
                     return false;
                 }
             </script>
-            <a class="bv-byggchat-link" href="https://byggchat.bimverdi.no/" target="_blank" rel="noopener" title="Åpner ByggChat i et eget vindu ved siden av" onclick="return bvOpenByggChat(event, this.href);">
-                <img src="<?php echo esc_url(get_template_directory_uri() . '/assets/img/byggchat-alfa-logo.png'); ?>" alt="ByggChat ALFA – åpne kilder">
-                <span>Søk i utvalgte krav, standarder, veiledninger, verktøy.</span>
+            <a class="bv-byggchat-link" href="<?php echo esc_url(home_url('/byggchat/')); ?>" target="_blank" rel="noopener" title="Åpner ByggChat i et eget vindu ved siden av" onclick="return bvOpenByggChat(event, this.href);">
+                ByggChat
             </a>
 
             <!-- Right side: Back link + Logout (desktop) + Hamburger (mobile) -->

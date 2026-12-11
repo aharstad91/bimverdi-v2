@@ -118,9 +118,10 @@ class BIMVerdi_Auth_Routes {
             return;
         }
 
-        // If logged in user visits login page, redirect to min-side
+        // Følg returadressen hvis brukeren allerede har logget inn i en annen fane.
         if (is_user_logged_in() && $auth_route === 'logg-inn') {
-            wp_redirect(home_url('/min-side/'));
+            $target = isset($_GET['redirect_to']) && is_string($_GET['redirect_to']) ? wp_unslash($_GET['redirect_to']) : '';
+            wp_safe_redirect(wp_validate_redirect($target ?: home_url('/min-side/'), home_url('/min-side/')));
             exit;
         }
 
@@ -251,23 +252,25 @@ class BIMVerdi_Auth_Routes {
             return;
         }
 
+        // Security: Validate redirect_to to prevent open redirect
+        $redirect_to = wp_validate_redirect(
+            isset($_POST['redirect_to']) && is_string($_POST['redirect_to']) ? esc_url_raw(wp_unslash($_POST['redirect_to'])) : '',
+            home_url('/min-side/')
+        );
+
+        $login_url = add_query_arg('redirect_to', rawurlencode($redirect_to), home_url('/logg-inn/'));
+
         // Verify nonce
         if (!wp_verify_nonce($_POST['_wpnonce'] ?? '', 'bimverdi_login')) {
-            wp_redirect(add_query_arg('login_error', 'nonce', home_url('/logg-inn/')));
+            wp_redirect(add_query_arg('login_error', 'nonce', $login_url));
             exit;
         }
 
         $username = sanitize_user($_POST['username'] ?? '');
         $password = $_POST['password'] ?? '';
         $remember = isset($_POST['remember']);
-        // Security: Validate redirect_to to prevent open redirect
-        $redirect_to = wp_validate_redirect(
-            esc_url_raw($_POST['redirect_to'] ?? ''),
-            home_url('/min-side/')
-        );
-
         if (empty($username) || empty($password)) {
-            wp_redirect(add_query_arg('login_error', 'empty', home_url('/logg-inn/')));
+            wp_redirect(add_query_arg('login_error', 'empty', $login_url));
             exit;
         }
 
@@ -276,7 +279,7 @@ class BIMVerdi_Auth_Routes {
             ($_SERVER['REMOTE_ADDR'] ?? '') . '|' . strtolower($username)), 0, 32);
         $rate_data = get_transient($rate_key);
         if ($rate_data !== false && ($rate_data['count'] ?? 0) >= 5) {
-            wp_redirect(add_query_arg('login_error', 'blocked', home_url('/logg-inn/')));
+            wp_redirect(add_query_arg('login_error', 'blocked', $login_url));
             exit;
         }
 
@@ -310,7 +313,7 @@ class BIMVerdi_Auth_Routes {
             set_transient($rate_key, $rate_data, 1200); // 20 min lockout window
 
             // Security: Do NOT include username in URL (leaks whether user exists)
-            wp_redirect(add_query_arg('login_error', $error_code, home_url('/logg-inn/')));
+            wp_redirect(add_query_arg('login_error', $error_code, $login_url));
             exit;
         }
 
